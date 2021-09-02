@@ -673,16 +673,20 @@ class singleframe(frameseries):
 
 # functions
 
-def fsconcat(fslist):
+def fsconcat(fslist, shape='max'):
     '''
     Concatenate frameseries
     '''
+    if shape == 'max':
+        shape = np.max([fs.shape for fs in fslist], 0)
+    elif shape == 'min':
+        shape = np.max([fs.shape for fs in fslist], 0)
     photons = np.concatenate([fs.photons for fs in fslist])
     fs_idxs = np.array([fs.idxs[-1] for fs in fslist])
     fs_idxs = np.r_[0, np.cumsum(fs_idxs)]
     idxs = np.concatenate([fs.idxs[1:] + fs_idxs[i] for i, fs in enumerate(fslist)])
     idxs = np.r_[0, idxs]
-    return frameseries(photons, idxs, shape = fslist[0].shape, cut=False, dtype=fslist[0].dtype)
+    return frameseries(photons, idxs, shape = shape, cut=False, dtype=fslist[0].dtype)
 
 def fsmerge(fslist):
 	'''

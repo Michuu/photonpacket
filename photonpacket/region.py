@@ -89,7 +89,7 @@ class region(object):
             photons = fs.photons.copy()
         else:
             photons = fs.photons.astype(dtype)
-        mask = self.getmask(photons[:,:2].copy())
+        mask = self.getmask(photons[:,:].copy())
         cmask = np.r_[0, np.cumsum(mask)]
         idxs = np.r_[0, cmask[fs.idxs[1:]]]
         if reshape:
