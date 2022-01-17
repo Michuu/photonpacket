@@ -170,6 +170,10 @@ class file:
                 photinfoMask = np.ones(8,dtype=np.bool)
                 photinfoDim = 8
                 self.mode = 'all'
+            elif kwargs['mode'] == 'ttg':
+                photinfoDim = 4
+                photinfoMask = slice(None, 4, None)
+                self.mode == 'ttg'
             else:
                 print('Invalid mode selected, modes available: fit, max, fit_step_max,fit_step_val_max,all')
                 return False
