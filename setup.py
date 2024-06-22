@@ -2,6 +2,7 @@ from setuptools import setup
 from Cython.Build import cythonize
 from setuptools.extension import Extension
 import numpy
+import setuptools
 
 extensions = [
         Extension('photonpacket.frameutils.coinc',['photonpacket/frameutils/coinc.pyx']),

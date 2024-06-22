@@ -4,7 +4,7 @@ cimport numpy as np
 ctypedef fused DTYPE_t:    
     np.uint16_t
     
-ctypedef np.int_t cNDTYPE_t
+ctypedef np.int cNDTYPE_t
 
 cimport cython    
     
