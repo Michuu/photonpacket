@@ -18,6 +18,7 @@ ipykernel = "^6.25.1"
 jupyter-server = "^2.7.0"
 pymsvc = "^0.5.3"
 cython = "^3.0.10"
+setuptools = "^70.3.0"
 
 
 [build-system]

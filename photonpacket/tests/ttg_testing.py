@@ -35,7 +35,9 @@ def loadTTG(fname):
     return data
 
 #%%
-fname="/home/michal/data/Exp/EIT_mot/DATA/ttg_test/test0-sr0.ttg"
+fname="~/data/Exp/EIT_mot/DATA/ttg_test/test0-sr0.ttg"
 ttgs = loadTTG(fname)
 fs = getframeseries(ttgs, True)
+# %%
+1+1
 # %%
