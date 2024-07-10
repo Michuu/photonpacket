@@ -12,5 +12,6 @@
 *.pyd
 .spyproject/workspace.ini
 doc/build/
+dist/
 
 *.egg-info

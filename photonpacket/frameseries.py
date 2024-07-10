@@ -303,7 +303,7 @@ class frameseries:
         ---------
         '''
         # count photons in each pixel
-        frame_mask = np.ones(self.N.shape[0],dtype=np.bool)
+        frame_mask = np.ones(self.N.shape[0],dtype=bool)
 
         if (nframes != 'all' or first != 0):
             if isinstance(first,int):
@@ -312,7 +312,7 @@ class frameseries:
                     nframes = max(self.N.shape[0] - first,0)
                 nframes = max(0,min(nframes,self.N.shape[0]))
                 nrest = max(self.N.shape[0] - first - nframes,0)
-                frame_mask *= np.r_[np.zeros(first,dtype=np.bool),np.ones(nframes,dtype=np.bool),np.zeros(nrest,dtype=np.bool)]
+                frame_mask *= np.r_[np.zeros(first,dtype=bool),np.ones(nframes,dtype=bool),np.zeros(nrest,dtype=bool)]
             else:
                 raise KeyError
 
@@ -354,7 +354,7 @@ class frameseries:
                 for pidx in kdtq:
                     if (pidx[1] not in ridx) and (pidx[0] not in ridx):
                         ridx.append(pidx[1])
-                mask=np.ones(len(frame),dtype=np.bool)
+                mask=np.ones(len(frame),dtype=bool)
                 for j in ridx:
                     mask[j]=False
                 self.N[i]=np.sum(mask)
@@ -434,7 +434,7 @@ class frameseries:
         Examples
         ---------
         '''
-        cc_frames = np.array(self.photons, dtype=np.float) - centerpoint
+        cc_frames = np.array(self.photons, dtype=float) - centerpoint
         rcc_frames = np.zeros(shape=cc_frames.shape, dtype=cc_frames.dtype)
         rcc_frames[:,0] = cc_frames[:,0]*np.cos(angle) + cc_frames[:,1]*np.sin(angle)
         rcc_frames[:,1] = cc_frames[:,1]*np.cos(angle) - cc_frames[:,0]*np.sin(angle)
@@ -553,7 +553,7 @@ class frameseries:
             and (e,f) is the added vector
         '''
         a, b, c, d, e, f=transform
-        cc_frames = np.array(self.photons, dtype=np.float)
+        cc_frames = np.array(self.photons, dtype=float)
         rcc_frames = np.zeros(shape=cc_frames.shape, dtype=cc_frames.dtype)
         rcc_frames[:,0] = cc_frames[:,0]*a + cc_frames[:,1]*b + e
         rcc_frames[:,1] = cc_frames[:,1]*d + cc_frames[:,0]*c + f
@@ -649,7 +649,7 @@ class frameseries:
         tmp = np.cumsum(self.N)[Nf:]
         tmp2 = np.cumsum(self.N)[:-Nf]
         running_sum = (tmp - tmp2)
-        frame_mask = np.concatenate([np.zeros(Nf+1,dtype=np.bool),running_sum[:-1]==0])
+        frame_mask = np.concatenate([np.zeros(Nf+1,dtype=bool),running_sum[:-1]==0])
         self.maskframes(frame_mask)
 
     def delsubsmask(self, Nf=10):
@@ -659,7 +659,7 @@ class frameseries:
         tmp = np.cumsum(self.N)[Nf:]
         tmp2 = np.cumsum(self.N)[:-Nf]
         running_sum = (tmp - tmp2)
-        mask=np.concatenate([np.zeros(Nf+1,dtype=np.bool),running_sum[:-1]==0])
+        mask=np.concatenate([np.zeros(Nf+1,dtype=bool),running_sum[:-1]==0])
         return mask
 
 

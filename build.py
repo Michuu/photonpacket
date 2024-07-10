@@ -16,10 +16,12 @@ def build():
     ext_modules = cythonize(extensions, language_level = "3")
    
 
-    distribution = Distribution({"name": "extended", "ext_modules": ext_modules})
-    distribution.package_dir = "extended"
+    distribution = Distribution({"name": "photonpacket", 
+                                 "ext_modules": ext_modules})
+    distribution.package_dir = {"photonpacket": "photonpacket"}
 
     cmd = build_ext(distribution)
+    cmd.inplace = 1
     cmd.ensure_finalized()
     cmd.run()
 
