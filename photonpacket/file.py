@@ -250,7 +250,7 @@ class file:
         
         # rounding photons positions
         if kwargs.get('rounding',False):
-            self.photons = np.array(np.round(np.array(self.photons,dtype=np.float)/div),dtype=np.uint16)
+            self.photons = np.array(np.round(np.array(self.photons,dtype=np.float64)/div),dtype=np.uint16)
         else:
             self.photons = np.array(self.photons//div,dtype=np.uint16)
                     

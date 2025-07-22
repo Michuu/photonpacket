@@ -101,7 +101,7 @@ class LV2001(LV2001_autogen):
                         return
                     else:
                         break
-            print('fail')
+            # print('fail') # printed but still results succeeds when loading
                 
     def createfileclass(self):
         '''
