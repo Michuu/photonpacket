@@ -380,12 +380,12 @@ class ring(region):
         return (self.x0-R[0])**2+(self.y0-R[1])**2
 
     def isinregion(self,R):
-        return ((self.r2dist(R)>self.r1**2) and (self.r2dist(R)<self.r2**2))
+        return ((self.r2dist(R)>=self.r1**2) and (self.r2dist(R)<self.r2**2))
 
     def getmask(self, frame):
         frame[:,0] = frame[:,0]-self.x0
         frame[:,1] = frame[:,1]-self.y0
-        mask1 = np.sum(frame[:,0:2]**2,axis=1) > self.r1**2
+        mask1 = np.sum(frame[:,0:2]**2,axis=1) >= self.r1**2
         mask2 = np.sum(frame[:,0:2]**2,axis=1) < self.r2**2
         return mask1 * mask2
 
