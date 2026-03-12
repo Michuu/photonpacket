@@ -20,7 +20,10 @@ def index_raw_file(fname):
     idxs.append(i)
     nframes=0
     while i<b.shape[0]:
-        x0,nph,y0,nc=b[i:i+4]
+        x0 = b[i]
+        nph = b[i+1]
+        y0 = b[i+2]
+        nc = b[i+3]
         #assert(x0==0&y0==0)
         if i==0:
             photoDim = nc
