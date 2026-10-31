@@ -1,169 +1,104 @@
+r"""
+Photon-number correlations between two series (same frames).
+
+Functions accept two frameseries or two arrays of photon numbers per frame.  With
+``uncert=True`` the uncertainty is propagated from the joint sampling distribution of
+all moments involved (see :func:`photonpacket.stat1d.moments`).
+"""
+import functools
+
 import numpy as np
-from matplotlib import pyplot as plt
+from uncertainties import umath
+
 from .frameseries import frameseries
 from .exceptions import FrameSeriesLenError
-from . import stat1d
-from uncertainties import ufloat, umath
+from .stat1d import moments
+
+
+def checkfs(fs1, fs2):
+    """Raise :class:`FrameSeriesLenError` if two frameseries differ in frame count."""
+    if len(fs1) != len(fs2):
+        raise FrameSeriesLenError()
+
+
+def checkcounts(N1, N2):
+    """Raise :class:`FrameSeriesLenError` if two count arrays differ in length."""
+    if N1.shape[0] != N2.shape[0]:
+        raise FrameSeriesLenError()
+
+
+def _pair(s1, s2):
+    if isinstance(s1, frameseries) and isinstance(s2, frameseries):
+        checkfs(s1, s2)
+        return s1.N.astype(float), s2.N.astype(float)
+    if isinstance(s1, np.ndarray) and isinstance(s2, np.ndarray):
+        checkcounts(s1, s2)
+        return s1.astype(float), s2.astype(float)
+    raise ValueError('expected two frameseries or two arrays of photon numbers')
+
 
 def prepcounts(func):
-    '''
-    Decorator preparing counts from counts or frameseries
-
-    Parameters
-    ----------
-    func : function
-        function accepting a pair of :class:`photonpacket.frameseries` or counts :class:`numpy.ndarray`
-
-    Returns
-    ----------
-    func : function
-        decorated function
-
-    '''
+    """Decorator: call ``func(N1, N2, ...)`` with photon numbers from frameseries or arrays."""
+    @functools.wraps(func)
     def countsfunc(s1, s2, *args, **kwargs):
-        if len(kwargs) == 0:
-            if s1.__class__ == frameseries and s2.__class__ == frameseries:
-                checkfs(s1,s2)
-                N1 = s1.N
-                N2 = s2.N
-            elif s1.__class__ == np.ndarray and s2.__class__ == np.ndarray:
-                checkcounts(s1,s2)
-                N1 = s1
-                N2 = s2
-            else:
-                raise ValueError
-            return func(N1, N2, *args)
-        elif len(kwargs) >= 1:
-            if s1.__class__ == frameseries and s2.__class__ == frameseries:
-                checkfs(s1,s2)
-                N1 = s1.N
-                N2 = s2.N
-            elif s1.__class__ == np.ndarray and s2.__class__ == np.ndarray:
-                checkcounts(s1,s2)
-                N1 = s1
-                N2 = s2
-            else:
-                raise ValueError
-            return func(N1, N2, *args, **kwargs)
-        else:
-            # this will probably never happen
-            return func(*args, **kwargs)
+        return func(*_pair(s1, s2), *args, **kwargs)
     return countsfunc
+
 
 @prepcounts
 def rawmoment(N1, N2, i, j, uncert=False):
-    '''
-    Raw statistical moment
+    r"""Raw joint moment :math:`\langle n_1^i n_2^j \rangle`."""
+    return moments([N1 ** i * N2 ** j], uncert)[0]
 
-    Parameters
-    ----------
-    N1, N2 : a pair of :class:`photonpacket.frameseries` or counts :class:`numpy.ndarray`
-    i, j : :int: number of moment
-    uncert : :bool: uncertainty
-
-    '''
-    if uncert:
-        return ufloat(np.mean(N1**i * N2**j), np.std(N1**i * N2**j)/np.sqrt(len(N1)))
-    else:
-        return np.mean(N1**i * N2**j)
 
 @prepcounts
 def g2(N1, N2, uncert=False):
-    '''
-    Second order cross-correlation function.
+    r"""Cross-correlation :math:`g^{(2)}_{12} = \langle n_1 n_2 \rangle / (\langle n_1 \rangle \langle n_2 \rangle)`."""
+    a, b, c = moments([N1 * N2, N1, N2], uncert)
+    return a / (b * c)
 
-    Parameters
-    ----------
-    N1, N2 : a pair of :class:`photonpacket.frameseries` or counts :class:`numpy.ndarray`
-
-    '''
-    return rawmoment(N1,N2,1,1,uncert)/(stat1d.rawmoment(N1,1,uncert)*stat1d.rawmoment(N2,1,uncert))
-
-def fanofactor(s1, s2, uncert=False):
-    '''
-    Fano photon number noise reduction factor.
-
-    Parameters
-    ----------
-    '''
-    return (stat1d.var(s1, uncert)+stat1d.var(s2, uncert)-2*covar(s1,s2))/\
-        (stat1d.mean(s1, uncert)+stat1d.mean(s2, uncert))
 
 @prepcounts
-def Wfactor(N1,N2):
-    '''
-    Mean-weighted noise reduction factor. See Notes for details.
+def covar(N1, N2, uncert=False):
+    r"""Photon-number covariance :math:`\langle n_1 n_2 \rangle - \langle n_1 \rangle \langle n_2 \rangle`."""
+    a, b, c = moments([N1 * N2, N1, N2], uncert)
+    return a - b * c
 
-    Parameters
-    ----------
-
-    Returns
-    ----------
-
-    Notes
-    ----------
-
-    '''
-    nor = np.sqrt(1.0/stat1d.mean(N1)+1.0/stat1d.mean(N2))
-    w = N1/stat1d.mean(N1) - N2/stat1d.mean(N2)
-    return stat1d.var(w/nor)
-
-def checkfs(fs1,fs2):
-    '''
-    Check if frameseries have proper shapes
-
-    Parameters
-    ----------
-    '''
-    if (fs1.len() != fs2.len()):
-        raise FrameSeriesLenError()
-
-def checkcounts(N1,N2):
-    '''
-    Check if count vectors have proper shapes
-
-    Parameters
-    ----------
-    '''
-    if (N1.shape[0] != N2.shape[0]):
-        raise FrameSeriesLenError()
-
-@prepcounts
-def covar(N1,N2, uncert=False):
-    '''
-    Photon number covariance
-
-    Parmaters
-    ----------
-    '''
-    return rawmoment(N1, N2, 1, 1, uncert)-stat1d.rawmoment(N1, 1, uncert)*stat1d.rawmoment(N2, 1, uncert)
 
 def cov(s1, s2, uncert=False):
-    '''
-    Short for :func:`covar`
+    """Short for :func:`covar`."""
+    return covar(s1, s2, uncert)
 
-    Parameters
-    ----------
-    '''
-    return covar(s1,s2)
 
-def corr(s1, s2, uncert=False):
-    '''
-    Normalized photon-number correlation coefficient
+@prepcounts
+def corr(N1, N2, uncert=False):
+    """Pearson correlation coefficient of the photon numbers."""
+    a, b, c, d, e = moments([N1 * N2, N1, N2, N1 * N1, N2 * N2], uncert)
+    sq = umath.sqrt if uncert else np.sqrt
+    return (a - b * c) / sq((d - b ** 2) * (e - c ** 2))
 
-    Parameters
-    ----------
-    '''
-    if uncert:
-        return covar(s1,s2,uncert)/umath.sqrt(stat1d.var(s1,uncert)*stat1d.var(s2,uncert))
-    else:
-        return covar(s1,s2,uncert)/np.sqrt(stat1d.var(s1,uncert)*stat1d.var(s2,uncert))
 
-def R2(s1,s2, uncert=False):
-    '''
-    R2 factor from the Cauchy-Scharz inequality
+@prepcounts
+def fanofactor(N1, N2, uncert=False):
+    r"""Fano factor of the photon-number difference,
+    :math:`\mathrm{Var}(n_1 - n_2) / (\langle n_1 \rangle + \langle n_2 \rangle)`
+    (< 1: noise reduction below the shot-noise level)."""
+    a, b, c, d, e = moments([N1 * N2, N1, N2, N1 * N1, N2 * N2], uncert)
+    return ((d - b ** 2) + (e - c ** 2) - 2 * (a - b * c)) / (b + c)
 
-    Parameters
-    ----------
-    '''
-    return g2(s1,s2, uncert)**2/(stat1d.g2(s1, uncert)*stat1d.g2(s2, uncert))
+
+@prepcounts
+def Wfactor(N1, N2):
+    r"""Mean-weighted noise reduction factor:
+    :math:`\mathrm{Var}(n_1/\langle n_1\rangle - n_2/\langle n_2\rangle) / (1/\langle n_1\rangle + 1/\langle n_2\rangle)`."""
+    m1, m2 = N1.mean(), N2.mean()
+    return np.var(N1 / m1 - N2 / m2) / (1.0 / m1 + 1.0 / m2)
+
+
+@prepcounts
+def R2(N1, N2, uncert=False):
+    r"""Cauchy-Schwarz parameter :math:`R = (g^{(2)}_{12})^2 / (g^{(2)}_{11} g^{(2)}_{22})
+    = \langle n_1 n_2 \rangle^2 / (\langle n_1(n_1-1) \rangle \langle n_2(n_2-1) \rangle)`
+    (R > 1 violates the classical Cauchy-Schwarz inequality)."""
+    a, f1, f2 = moments([N1 * N2, N1 * (N1 - 1), N2 * (N2 - 1)], uncert)
+    return a ** 2 / (f1 * f2)

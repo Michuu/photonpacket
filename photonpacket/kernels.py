@@ -37,8 +37,11 @@ REL_NONE, REL_DIFF, REL_LESS = 0, 1, 2
 
 MODE_COUNT, MODE_FILL, MODE_BIN = 0, 1, 2
 
+#: largest coincidence array (bytes) that ``coinc_frames(mode='collect')`` will allocate
+COLLECT_LIMIT = 4 * 1024 ** 3
+
 __all__ = ['REL_NONE', 'REL_DIFF', 'REL_LESS', 'coinc_frames', 'make_rel',
-           'scan_blocks', 'scan_index_words', 'gather_blocks', 'corr_hist_sorted',
+           'scan_blocks', 'scan_index_words', 'gather_blocks', 'corr_hist_sorted', 'corr3_hist_sorted',
            'unwrap_counter']
 
 
@@ -215,6 +218,13 @@ def coinc_frames(photons, idxs, rel=None, mode='bin', W=None, col=None,
     if mode == 'collect':
         total = _frames_loop(phs, ix, rel, W_, col_, shift_, hshape, MODE_COUNT,
                              dummy_out, dummy_hist, nmin, nmax)
+        nbytes = total * sum(p.shape[1] for p in phs) * phs[0].dtype.itemsize
+        if nbytes > COLLECT_LIMIT:
+            raise MemoryError(
+                '%d coincidences (%.1f GB) - too many to collect. Histogram them instead '
+                "(mode='bin', bincoincn, sumdiff_hist), use shorter frames, or raise "
+                'photonpacket.kernels.COLLECT_LIMIT. For continuous time tags use '
+                'photonpacket.timecorr (g2_delay, g3_delay, coinc_window).' % (total, nbytes / 1e9))
         out = np.empty((total, sum(p.shape[1] for p in phs)), phs[0].dtype)
         _frames_loop(phs, ix, rel, W_, col_, shift_, hshape, MODE_FILL,
                      out, dummy_hist, nmin, nmax)
@@ -362,3 +372,39 @@ def unwrap_counter(x, modulus):
         acc += d
         out[i] = acc
     return out
+
+
+@njit(cache=True, nogil=True)
+def corr3_hist_sorted(t1, t2, t3, binwidth, nbins, hist, s12, s13, s23):
+    """2-D histogram of ``(t2 - t1, t3 - t1)`` over all triples within the lag window.
+
+    The three arrays must be sorted.  ``hist`` has shape ``(2*nbins+1, 2*nbins+1)``
+    with zero delay in the centre (binning as :func:`corr_hist_sorted`).
+    ``s12``/``s13``/``s23`` flag arrays that are the *same* channel, so that
+    a photon is never paired with itself.
+    """
+    maxd = (np.int64(nbins) * binwidth) + binwidth // 2
+    lo2 = 0
+    lo3 = 0
+    n2 = t2.shape[0]
+    n3 = t3.shape[0]
+    for i in range(t1.shape[0]):
+        a = np.int64(t1[i])
+        while lo2 < n2 and np.int64(t2[lo2]) < a - maxd:
+            lo2 += 1
+        while lo3 < n3 and np.int64(t3[lo3]) < a - maxd:
+            lo3 += 1
+        j = lo2
+        while j < n2 and np.int64(t2[j]) <= a + maxd:
+            if not (s12 and j == i):
+                kj = (2 * (np.int64(t2[j]) - a) + binwidth) // (2 * binwidth)
+                if -nbins <= kj <= nbins:
+                    k = lo3
+                    while k < n3 and np.int64(t3[k]) <= a + maxd:
+                        if not ((s13 and k == i) or (s23 and k == j)):
+                            kk = (2 * (np.int64(t3[k]) - a) + binwidth) // (2 * binwidth)
+                            if -nbins <= kk <= nbins:
+                                hist[kj + nbins, kk + nbins] += 1
+                        k += 1
+            j += 1
+    return hist

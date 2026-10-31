@@ -16,3 +16,8 @@ dist/
 
 *.egg-info
 /build/*
+doc/source/generated/
+__pycache__/
+*.nbi
+*.nbc
+*.swp

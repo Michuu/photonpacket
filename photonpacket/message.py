@@ -1,41 +1,36 @@
-
-from . import settings
+"""Progress and status messages, controlled by :mod:`photonpacket.settings`."""
 from sys import stdout
 
-def message(str, v, overwrite=None):
-    '''
-    Print message if verbosity is sufficient
-    '''
-    if overwrite == None:
+from . import settings
+
+
+def message(text, v, overwrite=None):
+    """Print ``text`` if the verbosity setting is at least ``v``.
+
+    With ``overwrite`` (default: ``settings.overwrite``) the text is written
+    without a newline so that the next message can replace it.
+    """
+    if overwrite is None:
         overwrite = settings.overwrite
     if v <= settings.verbose:
         if overwrite:
-            stdout.write(str)
+            stdout.write(text)
             stdout.flush()
         else:
-            print(str)
+            print(text)
+
 
 def progress(i):
-    '''
-    Display progress message
-    '''
-    if settings.verbose == 0:
-        pass
-    elif settings.verbose == 1 and i % 100000 == 0:
-        progressmessage(str(i/1000) + 'k')
-    elif settings.verbose == 2 and i % 10000 == 0:
-        progressmessage(str(i/1000) + 'k')
-    elif settings.verbose == 3 and i % 1000 == 0:
-        progressmessage(str(i/1000) + 'k')
-    else:
-        pass
+    """Show a progress counter for item ``i`` (every 1e5/1e4/1e3 items at verbosity 1/2/3)."""
+    step = {1: 100000, 2: 10000, 3: 1000}.get(settings.verbose)
+    if step and i % step == 0:
+        progressmessage('%gk' % (i / 1000))
 
-def progressmessage(str):
-    '''
-    Print progress message
-    '''
+
+def progressmessage(text):
+    """Print a progress message, in place if ``settings.overwrite``."""
     if settings.overwrite:
-        stdout.write("\rprogress=%s" % str)
+        stdout.write('\rprogress=%s' % text)
         stdout.flush()
     else:
-        print(str)
+        print(text)

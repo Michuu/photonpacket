@@ -1,3 +1,4 @@
+"""Accumulated histograms of photons and coincidences (historic interface; see also :mod:`photonpacket.coinc`)."""
 import numpy as np
 from scipy.signal import fftconvolve
 from .bincountnd import bincountnd
@@ -5,13 +6,14 @@ from .message import message, progress
 from collections import deque
 from .frameutils.coinc import bincount2d
 from .frameutils.accum import accum_bincoinc, concat_coinc, accum_bincoincsd,\
-     accum_bincoinc4sd, accum_bincoinc4sd2, accum_binautocoincsd, concat_autocoinc#, accum_bincoinc_4d_sd
+     accum_bincoinc4sd, accum_bincoinc4sd2, accum_binautocoincsd, concat_autocoinc, \
+     accum_bincoinc_4d_sd
 import itertools as it
 
 accumtype = np.uint16
 
 def accumframes(fs):
-    '''
+    """
     Accumulate photon through all frames.
     Wrapper for :func:`photonpacket.frameseries.accumframes`
 
@@ -24,12 +26,11 @@ def accumframes(fs):
     ---------
     accum : :class:`numpy.ndarray`
         photon counts histogram
-
-    '''
+    """
     return fs.accumframes()
 
 def accumcoinc(fs1, fs2):
-    '''
+    """
     Accumulate coincidences into 4D matrix
 
     Parameters
@@ -49,16 +50,7 @@ def accumcoinc(fs1, fs2):
     Returns
     ----------
     coinchist : :class:`numpy.ndarray`
-
-    See Also
-    ----------
-
-    Notes
-    ----------
-
-    Examples
-    ----------
-    '''
+    """
     accum = np.zeros(shape=(fs1.shape[0],fs2.shape[0],
                           fs1.shape[1],fs2.shape[1]), dtype=accumtype)
     accum_bincoinc(fs1.photons, fs1.idxs, fs2.photons, fs2.idxs, accum)
@@ -72,9 +64,9 @@ def accumcoinc_4d_sd(fs1,fs2):
     return accum
 
 def accumcoinc2d(fs1, fs2, axis=0, constr=None):
-    '''
+    """
     Coincidences map for one of the dimensions
-    '''
+    """
     accum = np.zeros(shape=(fs1.shape[axis],fs2.shape[axis]), dtype=np.uint16)
     cframes = concat_coinc(fs1.photons, fs1.idxs, fs2.photons, fs2.idxs)
     if constr is not None:
@@ -85,9 +77,9 @@ def accumcoinc2d(fs1, fs2, axis=0, constr=None):
     return accum
 
 def accumautocoinc2d(fs1, axis=0, constr=None):
-    '''
+    """
     Coincidences map for one of the dimensions
-    '''
+    """
     accum = np.zeros(shape=(fs1.shape[axis],fs1.shape[axis]), dtype=np.uint16)
     cframes = concat_autocoinc(fs1.photons, fs1.idxs)
     if constr is not None:
@@ -98,7 +90,7 @@ def accumautocoinc2d(fs1, axis=0, constr=None):
     return accum
 
 def coinchist(fs1, fs2, signs):
-    '''
+    """
     Coincidence histogram in terms of sum/differnce variables
 
     Parameters
@@ -108,19 +100,7 @@ def coinchist(fs1, fs2, signs):
     fs2 : :class:`photonpacket.frameseries`
 
     signs :
-
-    Returns
-    ----------
-
-    See Also
-    ----------
-
-    Notes
-    ----------
-
-    Examples
-    ----------
-    '''
+    """
     shape = (fs1.shape[0]+fs2.shape[0]-1, fs1.shape[1]+fs2.shape[1]-1)
     accum = np.zeros(shape, dtype=accumtype)
     accum_bincoincsd(fs1.photons, fs1.idxs, fs2.photons, fs2.idxs,
@@ -129,7 +109,7 @@ def coinchist(fs1, fs2, signs):
 
 
 def acchist(h1, h2, signs, **kwargs):
-    '''
+    """
     Accidential coincidences histogram in terms of sum/differnce variables
 
     Parameters
@@ -144,19 +124,7 @@ def acchist(h1, h2, signs, **kwargs):
 
     Nframes : int
         number of frames
-
-    Returns
-    ----------
-
-    See Also
-    ----------
-
-    Notes
-    ----------
-
-    Examples
-    ----------
-    '''
+    """
     if 'Nframes' in kwargs:
         div = float(kwargs['Nframes'])
     else:
@@ -169,9 +137,17 @@ def acchist(h1, h2, signs, **kwargs):
 
 
 def acccoinc(h1, h2, axis=0, constr=None):
-    '''
-    Accidental coincidences map for one of the dimensions
-    '''
+    """
+    Accidental coincidences map for one of the dimensions.
+
+    ``h1``, ``h2`` are accumulated photon histograms (``fs.accumframes()``); for
+    one-dimensional histograms (time tags) this is simply their outer product.
+    Divide by the number of frames to get the expected accidental counts; see
+    :func:`photonpacket.coinc.g2map` for the normalised map in one call.
+    """
+    h1, h2 = np.asarray(h1), np.asarray(h2)
+    if h1.ndim == 1 and h2.ndim == 1:
+        return np.outer(h1, h2).astype(float)
     iaxis = int(not axis)
     acc = np.zeros((h1.shape[axis], h2.shape[axis]))
     for v1 in range(h1.shape[iaxis]):
@@ -190,7 +166,7 @@ def acccoinc(h1, h2, axis=0, constr=None):
     return acc
 
 def coinchist4(*args):
-    '''
+    """
     Coincidence quad histogram in terms of sum/differnce variables of four-fold coincidences
 
     Parameters
@@ -204,19 +180,7 @@ def coinchist4(*args):
     fs4 : :class:`photonpacket.frameseries`
 
     signs :
-
-    Returns
-    ----------
-
-    See Also
-    ----------
-
-    Notes
-    ----------
-
-    Examples
-    ----------
-    '''
+    """
     if len(args) == 5:
         # use accum_bincoinc4sd2
         fs1=args[0]
@@ -247,7 +211,7 @@ def coinchist4(*args):
         return -1
 
 def autocoinchist(fs1, signs, **kwargs):
-    '''
+    """
     Autocoincidence histogram in terms of sum/differnce variables
 
     Parameters
@@ -260,26 +224,14 @@ def autocoinchist(fs1, signs, **kwargs):
 
     kwargs : minphotons, maxphotons (filters out frames)
     kwargs : shape - tuple / 2 el. array - max. size of the accumulator (farther coindicences are neglected)
-
-    Returns
-    ----------
-
-    See Also
-    ----------
-
-    Notes
-    ----------
-
-    Examples
-    ----------
-    '''
+    """
     shape = kwargs['crop'] if 'crop' in kwargs else (2*fs1.shape[0]-1, 2*fs1.shape[1]-1)
     accum = np.zeros(shape, dtype=accumtype)
     accum_binautocoincsd(fs1.photons, fs1.idxs, accum, signs, fs1.shape, **kwargs)
     return accum
 
 def ccoinc(fs1, fs2):
-    '''
+    """
     Concatenate coincidences
 
     Parameters
@@ -287,18 +239,5 @@ def ccoinc(fs1, fs2):
     fs1 : :class:`photonpacket.frameseries`
 
     fs2 : :class:`photonpacket.frameseries`
-
-    Returns
-    ----------
-
-    See Also
-    ----------
-
-    Notes
-    ----------
-
-    Examples
-    ----------
-    '''
+    """
     return concat_coinc(fs1.photons, fs1.idxs, fs2.photons, fs2.idxs)
-    

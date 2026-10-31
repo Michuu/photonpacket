@@ -1,6 +1,6 @@
 [project]
 name = "photonpacket"
-version = "0.3.0.dev0"
+dynamic = ["version"]
 description = "Analysis of photon data: camera frames and time tags, n-fold coincidences and photon statistics."
 authors = [{ name = "Michał Parniak", email = "michal@parniak.pl" }]
 readme = "README.md"
@@ -15,7 +15,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "sphinx>=7", "ipykernel"]
+h5 = ["h5py"]
+zarr = ["zarr>=3; python_version >= '3.11'"]
+docs = ["sphinx>=7", "furo"]
+dev = ["pytest>=8", "h5py", "zarr>=3; python_version >= '3.11'", "sphinx>=7", "furo", "ipykernel"]
 
 [build-system]
 requires = ["setuptools>=70", "wheel"]
@@ -23,3 +26,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["photonpacket*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "photonpacket.__version__" }

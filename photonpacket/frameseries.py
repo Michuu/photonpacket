@@ -1,3 +1,4 @@
+"""The :class:`frameseries` data model and helpers to combine series."""
 import numpy as np
 from .bincountnd import bincountnd
 from scipy.spatial import KDTree
@@ -6,7 +7,7 @@ from matplotlib import pyplot as plt
 from copy import deepcopy
 from .message import message, progress
 
-from .frameutils.arraysplit import arraysplit
+from .helpers import array_split as arraysplit
 
 try:
     import pickle as pickle
@@ -16,6 +17,19 @@ except:
 # main frameseries class
 
 class frameseries:
+    """Series of frames of photons: the master data class of photonpacket.
+
+    Attributes
+    ----------
+    photons : ndarray (Nphotons, d)
+    idxs : ndarray (Nframes+1,)
+    N : ndarray (Nframes,)
+        photons per frame
+    shape : tuple
+    Nframes : int
+
+    See :class:`photonpacket.timetags.timetags` for the ``d=1`` (time tag) case.
+    """
     N = np.array([])
     shape = (())
     Nframes = 0
@@ -24,16 +38,15 @@ class frameseries:
     dtype = np.uint16
 
     class fs_frames:
-        '''
-        '''
+        """Indexable view of the individual frames of a frameseries (``fs.frames[i]``)."""
         def __init__(self, fs):
-            '''
-            '''
+            """
+            """
             self.fs =  fs
 
         def __getitem__(self, key):
-            '''
-            '''
+            """
+            """
             if isinstance(key, slice):
                 start, stop, step = key.indices(self.fs.Nframes)
                 frames = []
@@ -41,7 +54,7 @@ class frameseries:
                 while i < stop:
                     frames.append(self.fs.photons[self.fs.idxs[i]:self.fs.idxs[i+1]])
                     i += step
-                return np.array(frames, dtype=np.object)
+                return np.array(frames, dtype=object)
             elif isinstance(key, list) or isinstance(key, np.ndarray):
                 if max(key) > self.fs.Nframes:
                     raise KeyError
@@ -49,7 +62,7 @@ class frameseries:
                     frames = []
                     for i in key:
                         frames.append(self.fs.photons[self.fs.idxs[i]:self.fs.idxs[i+1]])
-                    return np.array(frames, dtype=np.object)
+                    return np.array(frames, dtype=object)
             elif isinstance(key, int):
                 if key > self.fs.Nframes:
                     raise KeyError
@@ -62,18 +75,16 @@ class frameseries:
                 raise TypeError
 
         def asarray(self):
-            '''
-            '''
-            return np.array(arraysplit(self.fs.photons, self.fs.idxs[1:-1]), dtype=np.object)
+            """All frames as an object array of per-frame photon arrays."""
+            return np.array(arraysplit(self.fs.photons, self.fs.idxs[1:-1]), dtype=object)
 
         def __repr__(self):
-            '''
-            '''
-            return np.array(arraysplit(self.fs.photons, self.fs.idxs[1:-1]), dtype=np.object).__repr__()
-    
+            """Representation of the per-frame photon arrays."""
+            return np.array(arraysplit(self.fs.photons, self.fs.idxs[1:-1]), dtype=object).__repr__()
+
     @classmethod
     def from_dict(cls, d):
-        '''
+        """
         Create `frameseries` object from dictionary
 
         Parameters
@@ -87,19 +98,7 @@ class frameseries:
         cut : bool
 
         dtype : data-type
-
-        Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
+        """
         d = dict(d)
         photons =  d.pop('photons', [[]])
         idxs = d.pop('idxs', [])
@@ -109,35 +108,24 @@ class frameseries:
         fs = cls(photons, idxs, shape, cut = False)
         fs.__dict__.update(d)
         return fs
-    
+
     def __init__(self, photons, idxs, shape, cut = True, dtype = np.uint16):
-        '''
-        Create `frameseries` object from photons and indices
+        """
+        Create a frameseries from the flat photon array and the frame boundaries.
 
         Parameters
-        ---------
-        photons : :class:`numpy.ndarray`
-
-        idxs : :class:`numpy.ndarray`
-
-        shape : tuple
-
+        ----------
+        photons : ndarray, shape (Nphotons, d)
+            coordinates of all photons, frame after frame
+        idxs : ndarray, shape (Nframes+1,)
+            frame ``i`` is ``photons[idxs[i]:idxs[i+1]]``
+        shape : tuple of int
+            extent of each coordinate
         cut : bool
-
+            discard photons outside ``shape`` (default)
         dtype : data-type
-
-        Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
+            nominal photon dtype
+        """
         self.photons = photons
         self.idxs = idxs #maybe from N?
         self.frames = frameseries.fs_frames(self)
@@ -151,8 +139,8 @@ class frameseries:
             self.cuttoshape(self.shape)
 
     def __getitem__(self, key):
-        '''
-        '''
+        """
+        """
         if isinstance(key, slice):
             start, stop, step = key.indices(self.Nframes)
             frame_mask = np.full(self.Nframes, False)
@@ -161,19 +149,23 @@ class frameseries:
             photons = self.photons[ph_mask]
             N = self.N[frame_mask]
             idxs = np.r_[0, np.cumsum(N)]
-            return frameseries(photons, idxs, self.shape, cut=False, dtype=self.dtype)
+            return self._derive(photons, idxs)
         elif isinstance(key, list) or isinstance(key, np.ndarray):
-            if max(key) > self.Nframes:
+            if len(key) and max(key) >= self.Nframes:
                 raise KeyError
             else:
-            	frame_mask = np.full(self.Nframes, False)
-            	frame_mask[key] = True
-            	ph_mask = np.repeat(frame_mask, self.N)
-            	photons = self.photons[ph_mask]
-            	N = self.N[frame_mask]
-            	idxs = np.r_[0, np.cumsum(N)]
-            	return frameseries(photons, idxs, self.shape, cut=False, dtype=self.dtype)
-        elif isinstance(key, int):
+                frame_mask = np.full(self.Nframes, False)
+                frame_mask[key] = True
+                ph_mask = np.repeat(frame_mask, self.N)
+                photons = self.photons[ph_mask]
+                N = self.N[frame_mask]
+                idxs = np.r_[0, np.cumsum(N)]
+                return self._derive(photons, idxs)
+        elif isinstance(key, (int, np.integer)):
+            if key < 0:
+                key += self.Nframes
+            if not 0 <= key < self.Nframes:
+                raise IndexError('frame index out of range')
             st_idx = self.idxs[key]
             end_idx = self.idxs[key+1]
             photons = self.photons[st_idx:end_idx]
@@ -182,14 +174,19 @@ class frameseries:
         else:
             raise TypeError
 
+    #: extra per-series attributes carried along by slicing (see timetags)
+    def _derive(self, photons, idxs):
+        """New series of the same class and metadata from a subset of photons."""
+        return frameseries(photons, idxs, self.shape, cut=False, dtype=self.dtype)
+
     def __setitem__(self, key, fr):
-        '''
-        '''
+        """
+        """
         # fr is a numpy array
         if isinstance(fr, np.ndarray):
 
             # fr is a series of frames
-            if fr.dtype == np.object:
+            if fr.dtype == object:
 
                 if isinstance(key, int) and len(fr) == 1:
                     pass
@@ -230,57 +227,52 @@ class frameseries:
         else:
             raise KeyError
 
-    def __del__(self):
-        del self.photons
-        del self.idxs
-        del self.N
-        del self.frames
-
     def store(self, fname):
-        '''
-        Store pickled frameseries
+        """
+        Store the frameseries as a (non-pickled) ``.npz`` archive.
 
         Parameters
         ---------
         fname : string
-            file name
-
-        '''
-        pickle.dumps(self, open(fname, 'wb'))
-
-    def cuttoshape(self, shape):
-        '''
-        Cut frames to shape
-
-        Parameters
-        ---------
-        shape :
-
-        Returns
-        ---------
+            file name (``.npz`` is appended by numpy if missing)
 
         See Also
         ---------
+        loadfs
+        """
+        extra = {k: getattr(self, k) for k in self._extra_fields}
+        np.savez(fname, photons=self.photons, idxs=self.idxs,
+                 shape=np.asarray(self.shape), cls=type(self).__name__, **extra)
 
-        Notes
+    #: names of additional array attributes saved by :meth:`store` (see timetags)
+    _extra_fields = ()
+
+    def cuttoshape(self, shape):
+        """
+        Discard all photons outside ``0 <= x_c < shape[c]`` for every column
+        ``c < len(shape)``.  Works for any number of columns (``d=1`` time
+        tags as well as ``d=2`` camera frames).  Empty frames are kept.
+
+        Parameters
         ---------
-
-        Examples
-        ---------
-        '''
-        from .region import rect
-
+        shape : sequence of int
+            new extent per coordinate
+        """
         self.shape = shape
-        # prepare a rectangle
-        r = rect((0,0),(shape[0],shape[1]))
-        cfs = r.getframeseries(self, reshape=False)
-        self.idxs = cfs.idxs
-        self.photons = cfs.photons
-        self.N = cfs.N
-
+        ph = self.photons
+        ok = np.ones(len(ph), dtype=bool)
+        for c, s in enumerate(shape):
+            if c < ph.shape[1]:
+                ok &= (ph[:, c] >= 0) & (ph[:, c] < s)
+        if ok.all():
+            return
+        frame_of = np.repeat(np.arange(self.Nframes), self.N)
+        self.N = np.bincount(frame_of[ok], minlength=self.Nframes)
+        self.photons = ph[ok]
+        self.idxs = np.r_[0, np.cumsum(self.N)]
 
     def accumframes(self,first=0,nframes='all',**kwargs):
-        '''
+        """
         Accumulate all photons from frames ranging from first to first+nframes
         defaults to all frames
 
@@ -292,16 +284,7 @@ class frameseries:
         Returns
         ---------
         accum : :class:`numpy.ndarray`
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
+        """
         # count photons in each pixel
         frame_mask = np.ones(self.N.shape[0],dtype=bool)
 
@@ -325,25 +308,24 @@ class frameseries:
             coords = kwargs['coords']
         else:
             coords = slice(0,2)
-            
+
         mask = np.repeat(frame_mask, self.N)
         phts = self.photons[mask]
 
         if 'nphotons' in kwargs:
             nphotons = kwargs['nphotons']
             if (nphotons>0) and (len(phts)>nphotons):
-            	phts = phts[:nphotons]
+                phts = phts[:nphotons]
 
         accum = bincountnd(np.array(phts[:,coords], dtype=self.dtype), self.shape)
         return accum
 
     def delneighbours(self, r=5, metric='euclidean'):
-        '''
+        """
         Find photon pairs that are too close to each other and remove second photon from the frame
         args: radius, metric (c.f. scipy.spatial.distance.pdist)
-        '''
-
-        '''
+        """
+        """
         This is an old version of delneighbours that does not actually delete all neigbours that should be deleted
         for i, frame in enumerate(self.frames):
             progress(i)
@@ -360,7 +342,7 @@ class frameseries:
                 self.N[i]=np.sum(mask)
                 self.frames[i]=frame[mask]
         self.concat = np.concatenate(self.frames)
-        '''
+        """
         def outofrange(frame, rng):
             tmp = pdist(frame, metric)
             tmp = squareform(tmp)<rng
@@ -388,52 +370,21 @@ class frameseries:
         self.idxs = np.array(np.r_[0, np.cumsum(self.N)],dtype=np.int32)
 
     def accumautocoinc(self):
-        '''
-        Accumulate autocoincidences
-
-        Parameters
-        ---------
-
-        Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
-        accum = np.zeros(
-                shape=(self.shape[0],self.shape[0],self.shape[1],self.shape[1]),
-                dtype=np.uint32)
-        for frame in self.frames:
-            if frame.shape[0] > 0:
-                binautocoinc(frame, accum)
-        return accum
+        """
+        Histogram of all ordered pairs of distinct photons within a frame,
+        ``hist[x1, x2, y1, y2]`` (see :func:`photonpacket.coinc.bincoincn`).
+        """
+        from .coinc import bincoincn
+        return bincoincn(self, self, dtype=np.uint32)
 
     def rotate(self, angle, centerpoint):
-        '''
+        """
         Rotate coordinate system
 
         Parameters
         ---------
         angle :
-
-        Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
+        """
         cc_frames = np.array(self.photons, dtype=float) - centerpoint
         rcc_frames = np.zeros(shape=cc_frames.shape, dtype=cc_frames.dtype)
         rcc_frames[:,0] = cc_frames[:,0]*np.cos(angle) + cc_frames[:,1]*np.sin(angle)
@@ -449,101 +400,61 @@ class frameseries:
         phts = np.array(np.around(fs.photons*factor),dtype=fs.photons.dtype)
         fs.__init__(photons=phts,idxs=fs.idxs,shape=shp,cut=True,dtype=fs.dtype)
 
-    def rescale(self, scale, centerpoint):
-        '''
-        Rescale coordinate system
+    def rescale(self, scale, centerpoint=None):
+        """
+        Rescale the coordinate system about ``centerpoint`` (in place).
+
+        Photon coordinates become ``center + scale * (x - center)``, rounded
+        to integers, and the shape is scaled accordingly; photons that leave
+        the new shape are cut.
 
         Parameters
         ---------
-        factor :
-
-        axis :
-
-        Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
-        # TODO: implement scaling
-        pass
+        scale : float or sequence of float
+            factor (per coordinate if a sequence)
+        centerpoint : sequence, optional
+            fixed point of the scaling (default: the origin)
+        """
+        d = self.photons.shape[1]
+        scale = np.broadcast_to(np.asarray(scale, dtype=float), (d,))
+        centre = np.zeros(d) if centerpoint is None else np.asarray(centerpoint, float)
+        phts = centre + (self.photons.astype(float) - centre) * scale
+        self.photons = np.maximum(np.around(phts), 0).astype(self.photons.dtype)
+        shape = np.around(np.asarray(self.shape, float) * scale[:len(self.shape)]).astype(int)
+        self.cuttoshape(tuple(shape))
 
     def len(self):
-        '''
+        """
         Get total length fo series of frames `Nframes`
 
         Parameters
         ---------
-
-
-        Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
+        """
         return self.Nframes
 
     def __len__(self):
-        '''
+        """
         Get total length of series of frames `Nframes`
 
         Parameters
         ---------
-
-
-        Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
+        """
         return self.Nframes
 
     def shift(self, n):
-        '''
+        """
         Shift frames
 
         Parameters
         ---------
         n :
-
-        Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
+        """
         self.photons = np.r_[self.photons[self.idxs[n]:], self.photons[:self.idxs[n]]]
         self.N = np.roll(self.N, n)
         self.idxs = np.r_[0, np.cumsum(self.N)]
 
     def transform(self, transform):
-        '''
+        """
         Affine tranformation of photons.
 
         Parameters
@@ -551,7 +462,7 @@ class frameseries:
         transform : tuple
             (a,b,c,d,e,f), where ((a,b), (c,d)) is transformation matrix
             and (e,f) is the added vector
-        '''
+        """
         a, b, c, d, e, f=transform
         cc_frames = np.array(self.photons, dtype=float)
         rcc_frames = np.zeros(shape=cc_frames.shape, dtype=cc_frames.dtype)
@@ -562,74 +473,65 @@ class frameseries:
         self.cuttoshape(self.shape)
 
     def append(self, fs):
-        '''
+        """
         Append antoher frameseries to current frameseries
-        '''
+        """
         self.idxs = np.concatenate([self.idxs, self.idxs[-1] + fs.idxs[1:]])
         self.N = np.concatenate([self.N, fs.N])
         self.photons = np.concatenate([self.photons, fs.photons])
         self.Nframes = self.Nframes + fs.Nframes
 
     def timeseries(self, samples=1000):
-        '''
+        """
         Get photon numbers as resampled time series
-        '''
+        """
         tmp = np.cumsum(self.N)[samples:]
         tmp2 = np.cumsum(self.N)[:-samples]
         return (tmp - tmp2) / float(samples)
 
     def plot(self, samples=1000):
-        '''
+        """
         Plot the series as a time series of photon number after resampling
-        '''
+        """
         plt.plot(self.timeseries(samples))
 
     def copy(self):
-        '''
+        """
         Copies the frameseries in memory and returns new object
-        '''
+        """
         return deepcopy(self)
 
     def mean(self, uncert=False):
-        '''
-        '''
+        """Mean photon number per frame, see :func:`photonpacket.stat1d.mean`."""
         from .stat1d import mean
         return mean(self, uncert)
 
     def g2(self, uncert=False):
-        '''
-        '''
+        """Normalised second-order moment of the photon number, see :func:`photonpacket.stat1d.g2`."""
         from .stat1d import g2
         return g2(self, uncert)
 
     def std(self, uncert=False):
-        '''
-        '''
+        """Standard deviation of the photon number, see :func:`photonpacket.stat1d.std`."""
         from .stat1d import std
         return std(self, uncert)
 
     def thmodes(self, uncert=False):
-        '''
-        '''
+        """Thermal mode number estimate, see :func:`photonpacket.stat1d.thmodes`."""
         from .stat1d import thmodes
         return thmodes(self, uncert)
 
     def var(self, uncert=False):
-        '''
-        '''
+        """Variance of the photon number, see :func:`photonpacket.stat1d.var`."""
         from .stat1d import var
         return var(self, uncert)
 
     def imshow(self, **kwargs):
-        '''
-
-        '''
+        """Show the accumulated image (:meth:`accumframes`); keyword arguments go to ``imshow``."""
         plt.imshow(self.accumframes(), **kwargs)
 
     def maskframes(self, frame_mask):
-        '''
-
-        '''
+        """Keep only the frames where the boolean ``frame_mask`` is True (in place)."""
         mask = np.repeat(frame_mask, self.N)
         self.photons = self.photons[mask]
         self.N = self.N[frame_mask]
@@ -637,15 +539,14 @@ class frameseries:
         self.Nframes = len(self.idxs) - 1
 
     def delframes(self, max_photons=20):
-        '''
-        '''
+        """Remove frames with more than ``max_photons`` photons (in place)."""
         frame_mask = self.N <= max_photons
         self.maskframes(frame_mask)
 
     def delsubsequent(self, Nf=10):
-        '''
+        """
         Delete Nf frames after photon is detected in one
-        '''
+        """
         tmp = np.cumsum(self.N)[Nf:]
         tmp2 = np.cumsum(self.N)[:-Nf]
         running_sum = (tmp - tmp2)
@@ -653,9 +554,9 @@ class frameseries:
         self.maskframes(frame_mask)
 
     def delsubsmask(self, Nf=10):
-        '''
+        """
         Get the mask corresponding to delsubsequent function; does not alter the object
-        '''
+        """
         tmp = np.cumsum(self.N)[Nf:]
         tmp2 = np.cumsum(self.N)[:-Nf]
         running_sum = (tmp - tmp2)
@@ -664,8 +565,7 @@ class frameseries:
 
 
 class singleframe(frameseries):
-    '''
-    '''
+    """A frameseries holding one frame; adds :meth:`scatter`."""
 
     def scatter(self):
         plt.scatter(self.photons[:,1], self.photons[:,0])
@@ -674,53 +574,75 @@ class singleframe(frameseries):
 # functions
 
 def fsconcat(fslist, shape='max'):
-    '''
-    Concatenate frameseries
-    '''
-    if shape == 'max':
-        shape = np.max([fs.shape for fs in fslist], 0)
-    elif shape == 'min':
-        shape = np.max([fs.shape for fs in fslist], 0)
+    """
+    Concatenate series frame after frame (the result has the class of the first series).
+
+    Parameters
+    ----------
+    fslist : list of frameseries
+    shape : 'max', 'min' or tuple
+        shape of the result: the largest / smallest shape of the inputs, or explicit
+    """
+    if isinstance(shape, str):
+        shapes = np.array([fs.shape for fs in fslist])
+        shape = tuple(shapes.max(0) if shape == 'max' else shapes.min(0))
     photons = np.concatenate([fs.photons for fs in fslist])
-    fs_idxs = np.array([fs.idxs[-1] for fs in fslist])
-    fs_idxs = np.r_[0, np.cumsum(fs_idxs)]
-    idxs = np.concatenate([fs.idxs[1:] + fs_idxs[i] for i, fs in enumerate(fslist)])
-    idxs = np.r_[0, idxs]
-    return frameseries(photons, idxs, shape = shape, cut=False, dtype=fslist[0].dtype)
+    N = np.concatenate([fs.N for fs in fslist])
+    out = fslist[0]._derive(photons, np.r_[0, np.cumsum(N)])
+    out.shape = shape
+    return out
+
 
 def fsmerge(fslist):
-	'''
-    Merge frame-by-frame
-    '''
+    """
+    Merge series frame by frame: frame ``i`` of the result holds the photons of
+    frame ``i`` of every input, in input order.  All inputs need the same number
+    of frames and columns.
+    """
+    if len({fs.Nframes for fs in fslist}) != 1:
+        raise ValueError('fsmerge needs series with equal numbers of frames')
+    N = np.sum([fs.N for fs in fslist], axis=0)
+    idxs = np.r_[0, np.cumsum(N)]
+    out = np.empty((idxs[-1], fslist[0].photons.shape[1]), fslist[0].photons.dtype)
+    offset = idxs[:-1].copy()                # where the next input's photons go, per frame
+    for fs in fslist:
+        dest = np.repeat(offset - fs.idxs[:-1], fs.N) + np.arange(fs.idxs[-1])
+        out[dest] = fs.photons
+        offset += fs.N
+    return fslist[0]._derive(out, idxs)
 
-	N = np.sum(np.array([fs.N for fs in fslist]), axis=0)
-	idxs = np.r_[0,np.cumsum(N)]
-	new_photons = np.zeros((idxs[-1],2),dtype=fslist[0].dtype)
-	tN=0
-	for fs in fslist:
-		r = np.arange(fs.idxs[-1])
-		rN = np.repeat((idxs-np.r_[0,np.cumsum(fs.N)])[:-1]+tN,fs.N)
-		tN+=fs.N
-		new_photons[r+rN] = np.copy(fs.photons)
-	return frameseries(new_photons, idxs, shape = fslist[0].shape, cut=False, dtype=fslist[0].dtype)
 
 def fsplot(fslist, samples=1000):
-    '''
-    Plot mutltiple frameseries as photon number time series
-    '''
+    """
+    Plot multiple frameseries as photon number time series
+    """
     for fs in fslist:
         fs.plot(samples)
 
 def emptyframe(shape):
     return singleframe(np.empty(shape=(0, 2), dtype=np.uint16),
-                       shape, cut=False)
+                       np.array([0, 0]), shape, cut=False)
 
-def loadfs(fname):
-    '''
-    Load frameseries from file
-    '''
-    fs = pickle.load(open(fname, 'rb'))
-    if fs.__class__ == frameseries:
-        return fs
-    else:
-        print('Error: pickled object not of class frameseries.')
+def loadfs(fname, allow_pickle=False):
+    """
+    Load a frameseries saved with :meth:`frameseries.store`.
+
+    Legacy pickled files (pre-0.3) are only read with ``allow_pickle=True``,
+    because unpickling executes arbitrary code - use it for your own files only.
+    """
+    try:
+        with np.load(fname, allow_pickle=False) as z:
+            from .timetags import timetags
+            cls = {'timetags': timetags}.get(str(z['cls']), frameseries)
+            extra = {k: z[k] for k in cls._extra_fields if k in z.files}
+            fs = cls(z['photons'], z['idxs'], tuple(z['shape']), cut=False, **extra)
+            return fs
+    except ValueError:
+        if not allow_pickle:
+            raise ValueError('%s is not an npz frameseries; pass allow_pickle=True '
+                             'to read a legacy pickle you trust' % fname)
+    with open(fname, 'rb') as f:
+        fs = pickle.load(f)
+    if not isinstance(fs, frameseries):
+        raise TypeError('pickled object is not a frameseries')
+    return fs

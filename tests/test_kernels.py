@@ -74,6 +74,7 @@ def test_bin_sum_diff(rng):
     K.coinc_frames([s1[0], s2[0]], [s1[1], s2[1]], W=W, col=col, shift=shift, hist=hist)
     ref = np.zeros_like(hist)
     for t in brute_tuples([s1, s2], 'diff', [0, 1]):
+        t = [int(v) for v in t]
         ref[t[0] + t[2], t[1] - t[3] + shape[1] - 1] += 1
     assert (hist == ref).all()
 
@@ -108,9 +109,13 @@ def test_corr_hist_sorted(rng):
     ref = np.bincount(k[np.abs(k) <= nb] + nb, minlength=2 * nb + 1)
     assert (h == ref).all()
     # autocorrelation excludes self pairs
+    bw = 11   # odd width: no ties on bin edges, so the histogram is exactly symmetric
     ha = K.corr_hist_sorted(t1, t1, bw, nb, np.zeros(2 * nb + 1, np.int64), True)
-    assert ha[nb] == (np.diff(t1.astype(np.int64)) == 0).sum() * 0 + ha[nb]  # sanity: runs
-    assert ha.sum() % 2 == 0   # symmetric
+    assert (ha == ha[::-1]).all()
+    d = (t1[None, :].astype(np.int64) - t1[:, None].astype(np.int64))
+    d = d[~np.eye(len(t1), dtype=bool)]
+    k = np.floor((d + bw / 2) / bw).astype(int)
+    assert (ha == np.bincount(k[np.abs(k) <= nb] + nb, minlength=2 * nb + 1)).all()
 
 
 def test_unwrap_counter():
@@ -122,7 +127,7 @@ def test_unwrap_counter():
 
 
 def test_scan_and_gather_blocks():
-    frames = [np.arange(6, dtype='>u2').reshape(3, 2), np.zeros((0, 2), '>u2'), np.arange(4, dtype='>u2').reshape(2, 2) + 100]
+    frames = [np.arange(6, dtype='>u2').reshape(3, 2), np.zeros((0, 2), '>u2'), (np.arange(4).reshape(2, 2) + 100).astype('>u2')]
     body = b''.join(np.array([len(f), 2], '>i4').tobytes() + f.tobytes() for f in frames)
     buf = np.frombuffer(body + b'\x00\x00\x00', np.uint8)   # truncated tail is ignored
     nph, off, nc, nb = K.scan_blocks(buf, 0)

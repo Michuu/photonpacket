@@ -1,7 +1,9 @@
-# -*- coding: utf-8 -*-
+"""Exceptions raised by photonpacket."""
+
 
 class InputError(Exception):
-    pass
+    """Invalid input data or arguments."""
+
 
 class FrameSeriesLenError(InputError):
-    pass
+    """Two frame series that must have the same number of frames do not."""

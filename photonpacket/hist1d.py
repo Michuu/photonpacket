@@ -1,107 +1,84 @@
-
+"""Photon-number histograms of a single series."""
 import numpy as np
 from matplotlib import pyplot as plt
-from .frameseries import frameseries
 
 
 class hist1d:
-    '''
+    """Histogram of photon numbers per frame.
 
-    Paramters
-    '''
-    hist = np.array([])
-    bins = np.array([])
-    N = 0
-    normed = False
-
-    @staticmethod
-    def fromcounts(N):
-        '''
-
-        Paramterers
-        ---------
-        N: np.array
-            array of counts
-
-        '''
-        bins = np.arange(np.max(N)+2)
-        h = np.histogram(N, bins=bins)
-        return hist1d(h[0],h[1])
-
-    @staticmethod
-    def fromfs(fs,**kwargs):
-        '''
-
-        Parameters
-        --------
-        fs: frameseries
-            frameseries object
-        args:
-            density - passed to numpy.histogram
-            min - minimal bin value
-            max - maximal bin value
-            offset - offset from automatic maximal bin value
-        '''
-        dens = kwargs['density'] if 'density' in kwargs else False
-        vmin = kwargs['min'] if 'min' in kwargs else 0
-        offset = kwargs['offset'] if 'offset' in kwargs else 1
-        vmax = kwargs['max'] if 'max' in kwargs else np.max(fs.N)+offset+1
-        bins = np.arange(vmin,vmax+1)
-        h = np.histogram(fs.N, bins=bins,density=dens)
-        return hist1d(h[0],h[1])
+    Parameters
+    ----------
+    hist : ndarray
+        counts per bin
+    bins : ndarray
+        bin edges (``len(hist) + 1``); for integer photon numbers bin ``k``
+        is the value ``k``
+    """
 
     def __init__(self, hist, bins):
-        '''
-
-        '''
         self.hist = hist
         self.bins = bins
         self.N = np.sum(hist)
 
+    @staticmethod
+    def fromcounts(N):
+        """Histogram of an array of photon numbers ``N``."""
+        h, bins = np.histogram(N, bins=np.arange(np.max(N) + 2))
+        return hist1d(h, bins)
+
+    @staticmethod
+    def fromfs(fs, density=False, min=0, max=None, offset=1):
+        """Histogram of the photon numbers of a frameseries.
+
+        Parameters
+        ----------
+        density : bool
+            passed to :func:`numpy.histogram`
+        min, max : int
+            first and last bin value (default 0 and ``max(N) + offset``)
+        offset : int
+            extra empty bins above the maximal photon number
+        """
+        vmax = np.max(fs.N) + offset if max is None else max
+        h, bins = np.histogram(fs.N, bins=np.arange(min, vmax + 2), density=density)
+        return hist1d(h, bins)
+
+    @property
+    def values(self):
+        """Photon number of each bin."""
+        return self.bins[:-1]
+
     def plot(self, log=False, normed=False):
-        '''
-        '''
-        if normed:
-            plt.bar(self.bins[:-1], self.hist/self.N, log=log)
-        else:
-            plt.bar(self.bins[:-1], self.hist, log=log)
+        """Bar plot of the histogram (probabilities if ``normed``)."""
+        plt.bar(self.values, self.hist / self.N if normed else self.hist, log=log)
+
+    def _avg(self, power):
+        return np.average(self.values.astype(float) ** power, weights=self.hist)
 
     def mean(self):
-        '''
-        '''
-        return np.average(self.bins[:-1], weights=self.hist, axis=0)
+        """Mean photon number."""
+        return self._avg(1)
 
     def mean2(self):
-        '''
-        '''
-        return np.average(self.bins[:-1], weights=self.hist, axis=0)**2
+        """Squared mean photon number."""
+        return self._avg(1) ** 2
 
     def avgn2(self):
-        '''
-        '''
-        return np.average(self.bins[:-1]**2, weights=self.hist, axis=0)
+        """Mean of the squared photon number."""
+        return self._avg(2)
 
     def var(self):
-        '''
-        '''
+        """Photon number variance."""
         return self.avgn2() - self.mean2()
 
     def g2(self):
-        '''
-        '''
-        return 1.0+(self.avgn2()-self.mean2()-self.mean())/self.mean2()
+        """Normalised second-order moment ``<n(n-1)> / <n>^2``."""
+        return 1.0 + (self.avgn2() - self.mean2() - self.mean()) / self.mean2()
 
     def thmodes(self):
-        '''
-        '''
-        return self.mean2()/(self.avgn2()-self.mean2()-self.mean())
-
-    def subbinomial(self):
-        '''
-        '''
-        pass
+        """Number of modes assuming thermal statistics."""
+        return self.mean2() / (self.avgn2() - self.mean2() - self.mean())
 
     def qmandel(self):
-        '''
-        '''
-        pass
+        """Mandel Q parameter."""
+        return (self.var() - self.mean()) / self.mean()

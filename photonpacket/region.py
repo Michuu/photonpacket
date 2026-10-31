@@ -1,7 +1,8 @@
+"""Regions of interest: geometric shapes combinable with ``&``, ``|``, ``^``, ``~``, used to select photons."""
 import numpy as np
 from matplotlib import pyplot as plt
 from .frameseries import frameseries
-from .frameutils.arraysplit import arraysplit
+from .helpers import array_split as arraysplit
 
 class region(object):
     component_regions = ()
@@ -40,7 +41,7 @@ class region(object):
         return region((self, other), 'xor')
 
     def __invert__(self):
-        return region((self), 'not')
+        return region(self, 'not')
 
     def getmask(self, frame):
         if self.logic == 'and':
@@ -59,47 +60,45 @@ class region(object):
         else:
             self.component_regions.plot(**kwargs)
 
-    def isinregion(self):
-        pass
+    def isinregion(self, R):
+        """Is the point ``R`` inside the region (combining the component regions by ``logic``)?"""
+        comp = self.component_regions
+        if self.logic == 'not':
+            return not comp.isinregion(R)
+        a, b = comp[0].isinregion(R), comp[1].isinregion(R)
+        return {'and': a and b, 'or': a or b, 'xor': a != b}[self.logic]
 
-    def getframeseries(self, fs, reshape = False, dtype=None):
-        '''
-        Select photon in region and obtain frameseries
+    def getframeseries(self, fs, reshape=False, dtype=None):
+        """
+        Select the photons inside the region; frames are kept (possibly empty).
 
         Parameters
-        ---------
-        fs : :class:`photonpacket.frameseries`
-
-        reshape :  bool
+        ----------
+        fs : frameseries (or timetags)
+        reshape : bool
+            shift coordinates so that the region's bounding box starts at 0 and
+            use the region's shape as the new shape
+        dtype : data-type, optional
+            dtype of the returned photons (default: unchanged)
 
         Returns
-        ---------
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
-        if dtype is None:
-            dtype = fs.dtype
-            photons = fs.photons.copy()
-        else:
-            photons = fs.photons.astype(dtype)
-        mask = self.getmask(photons[:,:].copy())
-        cmask = np.r_[0, np.cumsum(mask)]
-        idxs = np.r_[0, cmask[fs.idxs[1:]]]
+        -------
+        a series of the same class as ``fs``
+        """
+        mask = np.asarray(self.getmask(fs.photons), dtype=bool)
+        idxs = np.r_[0, np.cumsum(mask)][fs.idxs]
+        photons = fs.photons[mask]
         if reshape:
             photons = self.reshape(photons)
-            return frameseries(photons[mask], idxs, self.shape, cut=False, dtype=dtype)
-        else:
-            return frameseries(photons[mask], idxs, fs.shape, cut=False, dtype=dtype)
+        if dtype is not None:
+            photons = photons.astype(dtype)
+        out = fs._derive(photons, idxs)
+        if reshape:
+            out.shape = tuple(int(np.ceil(v)) for v in self.shape)
+        return out
 
     def getcounts(self, fs):
-        '''
+        """
         Get total photon number in each frame
 
         Parameters
@@ -110,16 +109,7 @@ class region(object):
         ---------
         counts : :class:`numpy.ndarray`
             1D array of counts
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
+        """
 
         cc_frames = np.array(fs.photons, dtype=np.uint32)
         csum = np.cumsum(fs.N)
@@ -145,7 +135,7 @@ class region(object):
 
 
     def reshape(self, frame):
-        '''
+        """
         Reshape frame to have (0,0) bottom-left corner
 
         Parameters
@@ -156,26 +146,18 @@ class region(object):
         ---------
         counts : :class:`numpy.ndarray`
             photon frame
-
-        See Also
-        ---------
-
-        Notes
-        ---------
-
-        Examples
-        ---------
-        '''
-        frame[:,0] -= self.corner[0]
-        frame[:,1] -= self.corner[1]
-        return frame
-
+        """
+        corner = np.round(np.asarray(self.corner, dtype=float)).astype(np.int64)
+        out = frame.astype(np.int64)
+        out[:, :len(corner)] -= corner
+        out = np.clip(out, 0, None)
+        return out.astype(frame.dtype)
 
 
 class circle(region):
-    '''
+    """
     Circle region
-    '''
+    """
     r = 0
     x0 = 0
     y0 = 0
@@ -183,16 +165,15 @@ class circle(region):
     corner = np.array([])
 
     def __init__(self, r, r0):
-        '''
+        """
 
-        Paramterers
+        Parameters
         ---------
         r : int
             radius
         r0=(x0, y0) : (int, int)
             position of center
-
-        '''
+        """
         (x0, y0) = r0
         self.r = r
         self.x0 = x0
@@ -205,7 +186,7 @@ class circle(region):
             ax=kwargs.pop('ax')
         else:
             ax=plt.gca()
-            
+
         if 'color' not in kwargs:
             kwargs['color']='r'
         if reshaped:
@@ -221,17 +202,16 @@ class circle(region):
         return (self.r2dist(R) < self.r**2)
 
     def getmask(self, frame):
-        frame[:, 0] -= self.x0
-        frame[:, 1] -= self.y0
-        mask = np.sum(frame[:,0:2]**2,axis=1) < self.r**2
-        return mask
+        # signed arithmetic and no in-place change of the caller's photons
+        dx = frame[:, 0].astype(np.int64) - self.x0
+        dy = frame[:, 1].astype(np.int64) - self.y0
+        return dx * dx + dy * dy < self.r ** 2
 
 
 class rect(region):
-    '''
+    """
     Rectangle region
-    '''
-    # TODO: add rotation angle?
+    """
     x0 = 0
     y0 = 0
     x1 = 0
@@ -240,16 +220,15 @@ class rect(region):
     corner = np.array([])
 
     def __init__(self, r0, r1):
-        '''
+        """
 
-        Paramterers
+        Parameters
         ---------
         r0=(x0, y0) : (int, int)
             bottom left corner
         r1=(x1, y1) : (int, int)
             top right corner
-
-        '''
+        """
         (x0,y0) = r0
         (x1,y1) = r1
         self.x0 = x0
@@ -274,8 +253,7 @@ class rect(region):
         ax.plot(v4[0],v4[1],color=color,**kwargs)
 
     def isinregion(self,R):
-        # TODO: implement
-        pass
+        return bool(self.x0 < R[0] < self.x1 and self.y0 < R[1] < self.y1)
 
     def getmask(self, frame):
         # frame[:,0] = frame[:,0] - self.x0
@@ -287,21 +265,20 @@ class rect(region):
         return mask1 * mask2 * mask3 * mask4
 
 class rect2(rect):
-    '''
+    """
     Rectangle defined by center
-    '''
+    """
 
     def __init__(self, rc, rab):
-        '''
+        """
 
-        Paramterers
+        Parameters
         ---------
         rc=(xc, yc) : (int, int)
             position of center
         rab=(a, b) : (int, int)
             horizontal and vertical extent
-
-        '''
+        """
         (xc, yc) = rc
         (a, b) = rab
         x0 = xc - a
@@ -311,20 +288,19 @@ class rect2(rect):
         super(rect2, self).__init__((x0, y0), (x1, y1))
 
 class square(rect):
-    '''
+    """
     Square region
-    '''
+    """
     def __init__(self, a, rc):
-        '''
+        """
 
-        Paramterers
+        Parameters
         ---------
         a : int
             extent
         rc=(xc, yc) : (int, int)
             position of center
-
-        '''
+        """
         (xc, yc) = rc
         x0 = xc - a
         y0 = yc - a
@@ -333,9 +309,9 @@ class square(rect):
         super(square, self).__init__((x0, y0), (x1, y1))
 
 class ring(region):
-    '''
+    """
     Ring region
-    '''
+    """
     r1 = 0
     r2 = 0
     x0 = 0
@@ -345,9 +321,9 @@ class ring(region):
 
 
     def __init__(self,r1,r2, r0):
-        '''
+        """
 
-        Paramterers
+        Parameters
         ---------
         r1 : int
             inner radius
@@ -355,8 +331,7 @@ class ring(region):
             outer radius
         r0=(x0, y0) : (int, int)
             position of center
-
-        '''
+        """
         (x0,y0) = r0
         self.r1 = r1
         self.r2 = r2
@@ -383,17 +358,16 @@ class ring(region):
         return ((self.r2dist(R)>=self.r1**2) and (self.r2dist(R)<self.r2**2))
 
     def getmask(self, frame):
-        frame[:,0] = frame[:,0]-self.x0
-        frame[:,1] = frame[:,1]-self.y0
-        mask1 = np.sum(frame[:,0:2]**2,axis=1) >= self.r1**2
-        mask2 = np.sum(frame[:,0:2]**2,axis=1) < self.r2**2
-        return mask1 * mask2
+        dx = frame[:, 0].astype(np.int64) - self.x0
+        dy = frame[:, 1].astype(np.int64) - self.y0
+        r2 = dx * dx + dy * dy
+        return (r2 >= self.r1 ** 2) & (r2 < self.r2 ** 2)
 
 
-class ellpise(region):
-    '''
-    Ellipse region
-    '''
+class ellipse(region):
+    """
+    Ellipse region (rotated by ``angle``)
+    """
     a = 0
     b = 0
     x0 = 0
@@ -403,124 +377,126 @@ class ellpise(region):
     shape = []
     corner = np.array([])
 
+    def __init__(self, a, b, r0, angle=0.0):
+        """
 
-    def __init__(self,a,b, r0,angle):
-        '''
-
-        Paramterers
+        Parameters
         ---------
-        a : int
-            semi-major axis
-        b : int
-            semi-minor axis
+        a : float
+            semi-axis along the direction ``angle``
+        b : float
+            semi-axis perpendicular to it
         r0=(x0,y0) : (int, int)
             position of center
         angle : float
-            rotation angle (in radians); not implemented
-
-        '''
-        (x0,y0) = r0
-        self.a = b
-        self.a = b
+            rotation angle (in radians) of the ``a`` axis w.r.t. the first
+            coordinate axis
+        """
+        (x0, y0) = r0
+        self.a = a
+        self.b = b
         self.x0 = x0
         self.y0 = y0
         self.angle = angle
-        # TODO: rewrite shape calc
-        self.shape = [2*a, 2*b]
-        # TODO: rewrite corner calc
-        self.corner = np.array([self.x0-self.a,self.y0-self.b])
+        # half-extent of the bounding box of the rotated ellipse
+        c, s = np.cos(angle), np.sin(angle)
+        hx = np.hypot(a * c, b * s)
+        hy = np.hypot(a * s, b * c)
+        self.shape = [int(np.ceil(2 * hx)), int(np.ceil(2 * hy))]
+        self.corner = np.array([self.x0 - hx, self.y0 - hy])
 
-    def plot(self):
-        ax=plt.gca()
-        e=plt.Ellipse(xy=(self.y0,self.x0),width=self.a,height=self.b,
-                      angle=self.angle,fill=False,color='r')
-        ax.add_artist(e)
+    def _uv(self, x, y):
+        c, s = np.cos(self.angle), np.sin(self.angle)
+        dx, dy = x - self.x0, y - self.y0
+        return (dx * c + dy * s) / self.a, (-dx * s + dy * c) / self.b
 
-    def r2dist(self,R):
-        return (self.x0-R[0])**2+(self.y0-R[1])**2
+    def plot(self, **kwargs):
+        t = np.linspace(0, 2 * np.pi, 200)
+        c, s = np.cos(self.angle), np.sin(self.angle)
+        x = self.x0 + self.a * np.cos(t) * c - self.b * np.sin(t) * s
+        y = self.y0 + self.a * np.cos(t) * s + self.b * np.sin(t) * c
+        kwargs.setdefault('color', 'r')
+        plt.gca().plot(y, x, **kwargs)
 
-    def isinregion(self,R):
-        # TODO: rewrite
-        return ((self.r2dist(R)>self.r1**2) and (self.r2dist(R)<self.r2**2))
+    def isinregion(self, R):
+        u, v = self._uv(R[0], R[1])
+        return bool(u * u + v * v <= 1)
 
     def getmask(self, frame):
-        pass
+        u, v = self._uv(frame[:, 0].astype(float), frame[:, 1].astype(float))
+        return u * u + v * v <= 1
 
 class halfcircle(region):
-    '''
-    Halfcircle region
-    Not implemented
-    '''
-    r1 = 0
+    """
+    Half disc: the part of the disc of radius ``r`` around ``r0`` on the side
+    of the diameter towards the direction ``angle`` (radians from the first axis).
+    """
+    r = 0
     x0 = 0
     y0 = 0
+    angle = 0
     frames = []
     shape = []
     corner = np.array([])
 
+    def __init__(self, r, angle, r0):
+        """
 
-    def __init__(self,r,angle, r0):
-        '''
-
-        Paramterers
+        Parameters
         ---------
         r : int
             radius
         angle : float
-            rotation angle (in radians)
+            direction of the filled half (in radians)
         r0=(x0, y0) : (int, int)
             position of center
+        """
+        (x0, y0) = r0
+        self.r = r
+        self.angle = angle
+        self.x0 = x0
+        self.y0 = y0
+        # bounding box of the half disc (conservative: full disc box)
+        self.shape = [2 * r, 2 * r]
+        self.corner = np.array([self.x0 - r, self.y0 - r])
 
-        '''
-        (x0,y0) = r0
-        self.r=r
-        self.angle=angle
-        self.x0=x0
-        self.y0=y0
-        # TODO: rewrite shape calc
-        self.shape = [2*r, 2*r]
-        # TODO: rewrite corner calc
-        self.corner = np.array([self.x0-self.r2,self.y0-self.r2])
+    def plot(self, **kwargs):
+        t = np.linspace(self.angle - np.pi / 2, self.angle + np.pi / 2, 100)
+        x = self.x0 + self.r * np.cos(t)
+        y = self.y0 + self.r * np.sin(t)
+        kwargs.setdefault('color', 'r')
+        plt.gca().plot(np.r_[y, y[0]], np.r_[x, x[0]], **kwargs)
 
-    def plot(self):
-        # TODO: rewrite plotting
-        ax=plt.gca()
-        c1=plt.Circle((self.y0,self.x0),self.r1,fill=False,color='r')
-        ax.add_artist(c1)
-        c2=plt.Circle((self.y0,self.x0),self.r2,fill=False,color='g')
-        ax.add_artist(c2)
+    def _inside(self, x, y):
+        dx, dy = x - self.x0, y - self.y0
+        return (dx * dx + dy * dy <= self.r ** 2) & \
+               (dx * np.cos(self.angle) + dy * np.sin(self.angle) >= 0)
 
-    def r2dist(self,R):
-        return (self.x0-R[0])**2+(self.y0-R[1])**2
-
-    def isinregion(self,R):
-        # TODO: rewrite
-        return ((self.r2dist(R)>self.r1**2) and (self.r2dist(R)<self.r2**2))
+    def isinregion(self, R):
+        return bool(self._inside(R[0], R[1]))
 
     def getmask(self, frame):
-        pass
+        return self._inside(frame[:, 0].astype(float), frame[:, 1].astype(float))
 
 class line(region):
-    '''
+    """
     1d line
-    '''
-    # TODO: add rotation angle?
+    """
     x0 = 0
     x1 = 0
     shape = []
     corner = np.array([])
 
     def __init__(self, x0, x1):
-        '''
+        """
 
-        Paramterers
+        Parameters
         ---------
         r0=(x0, y0) : (int, int)
             bottom left corner
         r1=(x1, y1) : (int, int)
             top right corner
-
-        '''
+        """
         self.x0 = x0
         self.x1 = x1
         self.shape = [x1-x0, ]
@@ -539,35 +515,42 @@ class line(region):
         plt.plot(v4[0],v4[1],color=color,**kwargs)
 
     def isinregion(self,R):
-        # TODO: implement
-        pass
+        return bool(self.x0 < R[0] < self.x1)
 
     def getmask(self, frame):
         mask1 = frame[:,0] > self.x0
         mask2 = frame[:,0] < self.x1
         return mask1 * mask2
-    
-class paramregion(region):
-    '''
-    Represtents abstract region in the space of additional photon paramters accesible via file loading with non-standard 'mode'
-    args:
-        fcomp - comparison function applied to an ARRAY of specified parameter values, yields true inside region
-    '''
-    paramid = 2 #subsequent radius redcution (SRR) step param by default
-    fcomp = lambda x:True #do not filter out anything by default
 
-    def __init__(self,fcomp,**kwargs):
+class paramregion(region):
+    """Region in the space of additional photon parameters (columns of files read with a non-standard ``mode``).
+
+    Parameters
+    ----------
+    fcomp : callable
+        applied to the array of the chosen parameter, returns ``True`` inside the region
+    param : {'step', 'pixel_value'} or int
+        which parameter: subsequent-radius-reduction step (column 2, default), pixel value
+        (column 3), or any column number (e.g. the channel column of time-tag data)
+    """
+    PARAMS = {'step': 2, 'pixel_value': 3}
+
+    def __init__(self, fcomp, param='step'):
+        if isinstance(param, (int, np.integer)):
+            self.paramid = int(param)
+        elif param in self.PARAMS:
+            self.paramid = self.PARAMS[param]
+        else:
+            raise ValueError('param must be a column number or one of %s' % ', '.join(self.PARAMS))
         self.fcomp = fcomp
-        if 'param' in kwargs:
-            if kwargs['param'] == 'step':
-                self.paramid = 2
-            elif kwargs['param'] == 'pixel_value':
-                self.paramid = 3
-            else:
-                print('Unrecognized param, possible values: "step" (id=2), "pixel_value" (id=3)')
-    def plot(self):
-        print(self.fcomp)
+        self.corner = np.array([0, 0])
+        self.shape = np.array([0, 0])
+
+    def plot(self, **kwargs):
+        raise NotImplementedError('a parameter region has no geometric shape to plot')
+
     def __repr__(self):
-        print(self.fcomp, self.paramid)
-    def getmask(self,frame):
-        return self.fcomp(frame[:,self.paramid])
+        return 'paramregion(%r, param=%d)' % (self.fcomp, self.paramid)
+
+    def getmask(self, frame):
+        return self.fcomp(frame[:, self.paramid])
