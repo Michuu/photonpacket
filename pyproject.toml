@@ -1,30 +1,25 @@
-[tool.poetry]
+[project]
 name = "photonpacket"
-version = "0.2.0"
-description = "Photonpacket is used to analyze photon data."
-authors = ["Your Name <you@example.com>"]
+version = "0.3.0.dev0"
+description = "Analysis of photon data: camera frames and time tags, n-fold coincidences and photon statistics."
+authors = [{ name = "Michał Parniak", email = "michal@parniak.pl" }]
 readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.25",
+    "scipy>=1.11",
+    "numba>=0.59",
+    "matplotlib>=3.7",
+    "uncertainties>=3.1.7",
+    "tqdm>=4.66",
+]
 
-
-[tool.poetry.dependencies]
-python = "<3.13,>=3.9"
-numpy = "^1.25.2"
-matplotlib = "^3.7.2"
-tqdm = "^4.66.1"
-uncertainties = "^3.1.7"
-scipy = "^1.11.1"
-ipython = "^8.14.0"
-ipykernel = "^6.25.1"
-jupyter-server = "^2.7.0"
-pymsvc = "^0.5.3"
-cython = "^3.0.10"
-
+[project.optional-dependencies]
+dev = ["pytest>=8", "sphinx>=7", "ipykernel"]
 
 [build-system]
-requires = ["poetry-core", "Cython>=3.0.0", "setuptools", "numpy"]
-build-backend = "poetry.core.masonry.api"
+requires = ["setuptools>=70", "wheel"]
+build-backend = "setuptools.build_meta"
 
-
-[tool.poetry.build]
-script = "build.py"
-generate-setup-file = false
+[tool.setuptools.packages.find]
+include = ["photonpacket*"]
