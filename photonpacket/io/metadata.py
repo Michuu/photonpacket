@@ -24,7 +24,7 @@ Two more kinds of information are collected when present:
 The file name is *always* parsed too (``Metadata.attrs``), so values that a
 newer sidecar does not carry can still be taken from the name.  File-name
 syntax: ``-fs<X>x<Y>`` (frame shape) and ``-<key><number>[SI prefix]``,
-e.g. ``-Nf10k`` = 10000 frames, ``-T5m`` = 5e-3.
+e.g. ``-Nf10k`` or ``-nf10k`` = 10000 frames, ``-T5m`` = 5e-3.
 """
 import os
 import re
@@ -47,7 +47,10 @@ def parse_filename(name):
     ``shape`` is ``(x, y)`` from ``-fs<X>x<Y>`` or ``None``; ``attrs`` maps
     every ``-<key><number>[SI]`` token to a float scaled by the SI prefix.
     """
-    name = os.path.splitext(os.path.basename(str(name)))[0]
+    name = os.path.basename(str(name))
+    stem, ext = os.path.splitext(name)
+    if ext[1:].isalnum() and not ext[1:].isdigit():     # a real extension, not '.75-sr0' of 'II2.75-sr0'
+        name = stem
     m = _SHAPE.search(name)
     shape = (int(m.group('x')), int(m.group('y'))) if m else None
     attrs = {}
@@ -165,7 +168,8 @@ def read_metadata(path):
     directory, base = os.path.split(str(path))
     name = os.path.splitext(base)[0]
     fshape, attrs = parse_filename(name)
-    md = Metadata(shape=fshape, nframes=int(attrs['Nf']) if 'Nf' in attrs else None, attrs=attrs)
+    nf = attrs.get('Nf', attrs.get('nf'))
+    md = Metadata(shape=fshape, nframes=int(nf) if nf is not None else None, attrs=attrs)
     for ext, parse, source in (('.json', settings.paramsparserjson, 'json'),
                                ('.xml', settings.paramsparserxlm, 'xml')):
         side = os.path.join(directory, name + ext)

@@ -150,17 +150,11 @@ class frameseries:
             N = self.N[frame_mask]
             idxs = np.r_[0, np.cumsum(N)]
             return self._derive(photons, idxs)
-        elif isinstance(key, list) or isinstance(key, np.ndarray):
-            if len(key) and max(key) >= self.Nframes:
-                raise KeyError
-            else:
-                frame_mask = np.full(self.Nframes, False)
-                frame_mask[key] = True
-                ph_mask = np.repeat(frame_mask, self.N)
-                photons = self.photons[ph_mask]
-                N = self.N[frame_mask]
-                idxs = np.r_[0, np.cumsum(N)]
-                return self._derive(photons, idxs)
+        elif isinstance(key, (list, np.ndarray)):
+            frame_mask = self._frame_mask(key)
+            ph_mask = np.repeat(frame_mask, self.N)
+            N = self.N[frame_mask]
+            return self._derive(self.photons[ph_mask], np.r_[0, np.cumsum(N)])
         elif isinstance(key, (int, np.integer)):
             if key < 0:
                 key += self.Nframes
@@ -174,7 +168,20 @@ class frameseries:
         else:
             raise TypeError
 
-    #: extra per-series attributes carried along by slicing (see timetags)
+    def _frame_mask(self, key):
+        """Boolean frame mask from a boolean mask or a list/array of frame indices (vectorised)."""
+        key = np.asarray(key)
+        if key.dtype == bool:
+            if key.shape != (self.Nframes,):
+                raise IndexError('boolean frame mask of length %d for %d frames' % (len(key), self.Nframes))
+            return key
+        mask = np.zeros(self.Nframes, bool)
+        if key.size:
+            if key.max() >= self.Nframes or key.min() < -self.Nframes:
+                raise IndexError('frame index out of range')
+            mask[key] = True
+        return mask
+
     def _derive(self, photons, idxs):
         """New series of the same class and metadata from a subset of photons."""
         return frameseries(photons, idxs, self.shape, cut=False, dtype=self.dtype)

@@ -1,9 +1,37 @@
 Examples
 ========
 
-Scripts in ``examples/`` reproduce the final analyses of lab projects on the original
+Scripts in ``examples/`` reproduce analyses of lab projects, from the first photocorr
+repository (2017) to the latest, on the original
 data (set ``PP_DATA`` to the ``Exp`` folder of the data share), plus one simulation that
 checks the correlation functions against theory.  The figures below are their output.
+
+Where are the correlated photons? A g2 map
+------------------------------------------
+
+The pre-EPR analyses of the first photocorr repository (``g2map_mot.py``,
+``histogram_mot.py``, spring 2017): write and read photons of a cold-atom memory on one
+camera.  With a small reference region on the write photons,
+:func:`photonpacket.g2_region_map` computes the cross-correlation with a disc around every
+pixel in one pass (the original scanned 2500 region positions in a process pool) and
+finds the partner mode in the read light.  All metadata of these files is in their names
+(``-fs250x450-nf1000k-tw10.00u-...``).  At low photon flux the correlation is strong but
+rare; with more photons per frame it is weaker and statistically clear.
+
+.. image:: _static/examples/mot_image.png
+   :width: 100%
+
+.. image:: _static/examples/mot_g2map.png
+   :width: 100%
+
+.. image:: _static/examples/mot_joint.png
+   :width: 100%
+
+Data ``QM-old/1703 testy MOTa/11 04`` (``pom1-maloFotonow-...``, ``pom1-wiecejFotonow-...``).
+
+.. literalinclude:: ../../examples/mot_g2map.py
+   :language: python
+   :start-at: import glob
 
 EPR photon pairs on a camera
 ----------------------------
@@ -24,6 +52,29 @@ Data ``QM-old/1707 EPR MOT/19 09`` (``nf1-sr0.dat``, ``ff1-sr0.dat`` with ``.xml
 .. literalinclude:: ../../examples/epr_camera.py
    :language: python
    :start-at: import os
+
+Super-resolution of two sources with two-photon interference
+------------------------------------------------------------
+
+The final analysis of photocorr-astrosciema (``post-analysis-sequence1.py``): photon pairs
+from two sources closer than their image width, imaged at four positions.  Cross and auto
+coincidence maps between the outputs depend on the separation; a Poissonian
+maximum-likelihood fit of the two-photon model estimates it for each of the five settings
+of the scan.  The estimates approach the set separation at the largest setting and lie
+above it at small separations, where the cross coincidences carry little information about
+ε.  The 150 runs (12 GB) are preprocessed once and cached.
+
+.. image:: _static/examples/astro_maps.png
+   :width: 100%
+
+.. image:: _static/examples/astro_estimates.png
+   :width: 60%
+
+Data ``QOptics/1017 astrosciema/1111 astro1`` (``sekw3-sr*.dat`` + ``.xml``).
+
+.. literalinclude:: ../../examples/astrosciema.py
+   :language: python
+   :start-at: import glob
 
 Write-read correlations of a quantum memory
 -------------------------------------------

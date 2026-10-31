@@ -93,3 +93,12 @@ def test_scan_series(tmp_path):
     assert 1 in s.read(0)
     with pytest.raises(ValueError):
         s.sequence()                                     # pickles need explicit consent
+
+
+def test_oldest_filename_with_decimal_before_sr():
+    # real 2017 file name: '-II2.75-sr0' must not be cut at '.75-sr0'; lower-case nf is the frame count
+    n = 'pom1-maloFotonow-tw10.00u-tg35.00u-dw5.24G-fs250x450-nf1000k-T70-fT11k-II2.75-sr0'
+    for name in (n, n + '.dat'):
+        shape, a = M.parse_filename(name)
+        assert shape == (250, 450) and a['II'] == 2.75 and a['sr'] == 0 and a['nf'] == 1e6
+        assert a['tw'] == pytest.approx(10e-6) and a['dw'] == pytest.approx(5.24e9)

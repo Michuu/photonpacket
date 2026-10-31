@@ -139,3 +139,24 @@ def test_uncertainties_match_bootstrap():
         idx = [rng.integers(0, len(n1), len(n1)) for _ in range(150)]
         boot = np.std([f(n1[i], n2[i]) for i in idx])
         assert 0.6 < u.s / boot < 1.6          # was several times too large before
+
+
+def test_g2_region_map_equals_direct_g2():
+    rng = np.random.default_rng(5)
+    nf, shape = 20000, (40, 60)
+    n = rng.poisson(0.8, nf)
+    idx = np.r_[0, np.cumsum(n)]
+    ph = np.stack([rng.integers(0, s, idx[-1]) for s in shape], 1)
+    # correlated pairs: a photon at (10,10) comes with a partner at (30,45) in 5% of the frames
+    pair = rng.random(nf) < 0.05
+    extra = np.repeat(np.array([[10, 10], [30, 45]]), pair.sum(), 0).reshape(2, -1, 2).transpose(1, 0, 2).reshape(-1, 2)
+    frames = np.repeat(np.arange(nf), n)
+    allf = np.r_[frames, np.repeat(np.flatnonzero(pair), 2)]
+    allp = np.r_[ph, extra]
+    o = np.argsort(allf, kind='stable')
+    fs = pp.frameseries(allp[o].astype(np.uint16), np.r_[0, np.cumsum(np.bincount(allf, minlength=nf))], shape)
+    ref = pp.circle(3, (10, 10))
+    g2, mean = pp.g2_region_map(fs, ref, radius=3)
+    direct = pp.stat2d.g2(ref.getframeseries(fs), pp.circle(3, (30, 45)).getframeseries(fs))
+    assert g2[30, 45] == pytest.approx(direct, rel=1e-9)
+    assert g2[30, 45] > 3 * np.nanmedian(g2)          # the partner mode stands out

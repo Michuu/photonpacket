@@ -14,7 +14,7 @@ autocoincidence (all ordered triples of distinct photons), and
 import numpy as np
 from . import kernels as K
 
-__all__ = ['coincn', 'bincoincn', 'sumdiff_hist', 'count_coincn', 'g2map']
+__all__ = ['coincn', 'bincoincn', 'sumdiff_hist', 'count_coincn', 'g2map', 'g2_region_map']
 
 
 def _slots(series):
@@ -154,3 +154,59 @@ def g2map(a, b=None, binsize=1, col=0, mode='diff'):
     with np.errstate(divide='ignore', invalid='ignore'):
         g2 = np.where(acc > 0, hist / acc, np.nan)
     return hist, acc, g2
+
+
+def _disc(radius):
+    """Disc kernel with the same membership rule as :class:`photonpacket.region.circle`."""
+    r = int(np.ceil(radius))
+    y, x = np.mgrid[-r:r + 1, -r:r + 1]
+    return (x * x + y * y < radius ** 2).astype(float)
+
+
+def g2_region_map(fs, region, radius=0, min_mean=0.0):
+    """Cross-correlation g2 between a reference region and a disc around every pixel.
+
+    For every pixel ``p`` this is ``stat2d.g2(N_ref, N_disc(p))`` with ``N_ref`` the photon
+    number in ``region`` and ``N_disc(p)`` the photon number in a disc of ``radius``
+    around ``p`` (``radius=0``: the pixel itself) - computed in one pass instead of
+    one region selection per pixel: the photon image weighted by each frame's
+    ``N_ref`` gives ``<N_ref N_disc>`` after convolution with the disc.
+
+    Photons inside the reference region are left out of the discs, so the map
+    near the reference shows no self-correlation.
+
+    Parameters
+    ----------
+    fs : frameseries (2-D)
+    region : region
+        the reference region
+    radius : float
+        disc radius in pixels
+    min_mean : float
+        pixels whose disc holds fewer photons per frame on average are NaN
+
+    Returns
+    -------
+    g2 : ndarray of the frame shape
+    mean : ndarray, mean photon number per frame in the disc around each pixel
+    """
+    from scipy.signal import fftconvolve
+    inside = np.asarray(region.getmask(fs.photons), dtype=bool)
+    frame_of = np.repeat(np.arange(fs.Nframes), fs.N)
+    n_ref = np.bincount(frame_of[inside], minlength=fs.Nframes).astype(float)
+    shape = tuple(int(s) for s in fs.shape[:2])
+    ph = fs.photons[~inside, :2].astype(np.int64)
+    ok = (ph[:, 0] < shape[0]) & (ph[:, 1] < shape[1])
+    flat = np.ravel_multi_index((ph[ok, 0], ph[ok, 1]), shape)
+    w = n_ref[frame_of[~inside][ok]]
+    img = np.bincount(flat, minlength=shape[0] * shape[1]).reshape(shape).astype(float)
+    wimg = np.bincount(flat, weights=w, minlength=shape[0] * shape[1]).reshape(shape)
+    if radius > 0:
+        k = _disc(radius)
+        img = np.round(fftconvolve(img, k, mode='same'), 6)
+        wimg = np.round(fftconvolve(wimg, k, mode='same'), 6)
+    mean = img / fs.Nframes
+    with np.errstate(divide='ignore', invalid='ignore'):
+        g2 = (wimg / fs.Nframes) / (n_ref.mean() * mean)
+    g2[(mean <= min_mean) | ~np.isfinite(g2)] = np.nan
+    return g2, mean

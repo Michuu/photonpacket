@@ -82,7 +82,8 @@ back to the file name and is reported in `metadata.error`.
 
 ## Examples
 
-`examples/` reproduces final lab analyses on the original data (EPR camera correlations,
+`examples/` reproduces lab analyses on the original data (cold-atom write-read g2 map of the
+first photocorr analyses, EPR camera correlations, two-source super-resolution (astrosciema),
 quantum-memory write-read g2, optomechanical memory with two PPS-synchronised taggers,
 ID900 g2 / dead time / noise spectrum) plus a thermal-light
 simulation; set `PP_DATA` to the `Exp` folder of the data share. Figures are in the docs.
