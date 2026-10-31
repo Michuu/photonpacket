@@ -14,8 +14,7 @@ tim2ns = 12.5
 def getframeseries(ttgs, cut=True): 
     nframe = unwrap_timer(ttgs['njump'])
     idxs = np.r_[0, np.repeat(np.arange(len(ttgs)), np.diff(np.r_[0, nframe])), len(ttgs)]
-    photons = np.array([ttgs['tim'], ttgs['edge'], ttgs['edge'], ttgs['njumpT']])
-    print(photons[0])
+    photons = np.array([ttgs['tim'], ttgs['edge'], ttgs['njump'], ttgs['njumpT']])
     return pp.frameseries(photons.T, idxs, (photons[0].max()+1, photons[1].max()+1), cut=cut) 
 
 def unwrap_timer(tim, type=np.uint16):
