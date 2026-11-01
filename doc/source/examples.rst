@@ -103,14 +103,20 @@ Data ``QM/gemg2/2508 gemg2_dens`` (``scan_wr-sr*.ttg`` + ``.json``).
 Two synchronised time taggers: an optomechanical memory
 -------------------------------------------------------
 
-The final analysis of the cs-paper (``photocorr-fock/cs-paper``).  One time tagger records
-the single-photon detector, a second one the shutter, write triggers and a PPS signal; each
-runs on its own drifting 1 GHz clock.  :func:`photonpacket.io.sync_pps` puts both on one
-time axis, every write trigger during an open shutter starts a 1 ms frame
-(:meth:`timetags.from_windows <photonpacket.timetags.timetags.from_windows>`), and the
-photon numbers in the write and read windows give the correlation functions with
-propagated uncertainties.  The per-frame photon numbers are identical to those of the
-original ``timestamp_analysis`` pipeline.
+The Cauchy-Schwarz experiments with an optomechanical memory (``photocorr-fock/cs-paper``,
+published values in ``fock-cs-plots``).  One time tagger records the single-photon
+detector, a second one the shutter, write triggers and a PPS signal; each runs on its own
+drifting 1 GHz clock and :func:`photonpacket.io.sync_pps` puts both on one time axis.
+Every write trigger during an open shutter starts a frame
+(:meth:`timetags.from_windows <photonpacket.timetags.timetags.from_windows>`).
+
+Two experiments are compared: at a **high** photon rate the write and read photons are
+strongly correlated (g2 = 1.78) but R = 0.78 < 1; at a **low** rate, with write and read
+windows optimised for the Cauchy-Schwarz ratio, R = 1.37 > 1.  All photon and coincidence
+counts and the correlation values equal the published ones; the uncertainties are
+propagated from the joint covariance of the moments (``uncert=True``).  The window search of
+the original analysis is re-run over its 20000 window choices: the chosen windows give the
+largest R of the search, the median choice gives 1.12.
 
 .. image:: _static/examples/fock_rate.png
    :width: 100%
@@ -118,7 +124,11 @@ original ``timestamp_analysis`` pipeline.
 .. image:: _static/examples/fock_statistics.png
    :width: 100%
 
-Data ``CPH/spcm/04`` (``high-probability-write_{mitochondria,dragons}.h5``).
+.. image:: _static/examples/fock_window_search.png
+   :width: 100%
+
+Data ``CPH/spcm/04`` (``high-probability-write_*.h5``) and ``CPH/spcm/05``
+(``cauchy5b/c/d_*.h5``).
 
 .. literalinclude:: ../../examples/fock_cs_paper.py
    :language: python
