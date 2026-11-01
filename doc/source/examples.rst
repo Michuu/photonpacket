@@ -6,30 +6,30 @@ repository (2017) to the latest, on the original
 data (set ``PP_DATA`` to the ``Exp`` folder of the data share), plus one simulation that
 checks the correlation functions against theory.  The figures below are their output.
 
-Where are the correlated photons? A g2 map
-------------------------------------------
+A multimode quantum memory: Stokes-anti-Stokes correlations
+-----------------------------------------------------------
 
-The pre-EPR analyses of the first photocorr repository (``g2map_mot.py``,
-``histogram_mot.py``, spring 2017): write and read photons of a cold-atom memory on one
-camera.  With a small reference region on the write photons,
-:func:`photonpacket.g2_region_map` computes the cross-correlation with a disc around every
-pixel in one pass (the original scanned 2500 region positions in a process pool) and
-finds the partner mode in the read light.  All metadata of these files is in their names
-(``-fs250x450-nf1000k-tw10.00u-...``).  At low photon flux the correlation is strong but
-rare; with more photons per frame it is weaker and statistically clear.
+The analysis behind the 2017 wavevector-multiplexed memory paper (repository ``motg2``,
+figures from the first photocorr repository, ``g2-ebar.py``): write (Stokes) and read
+(anti-Stokes) photons of a cold-atom ensemble imaged in the far field, ~10\ :sup:`7` frames.
+Raw coincidences - no background subtracted - show the momentum (anti-)correlation of the
+pairs; the cross-correlation between 5 x 5 px cells is large (g2 ~ 70) only for coupled
+cells across the whole field, the multimode capacity of the memory.  The original computed
+every cell pair as a separate region selection; here per-pixel coincidences from
+:func:`photonpacket.g2map` are box-summed, which gives identical numbers.
 
-.. image:: _static/examples/mot_image.png
+.. image:: _static/examples/motg2_image.png
    :width: 100%
 
-.. image:: _static/examples/mot_g2map.png
+.. image:: _static/examples/motg2_coincidences.png
    :width: 100%
 
-.. image:: _static/examples/mot_joint.png
+.. image:: _static/examples/motg2_g2.png
    :width: 100%
 
-Data ``QM-old/1703 testy MOTa/11 04`` (``pom1-maloFotonow-...``, ``pom1-wiecejFotonow-...``).
+Data ``QM-old/1703 testy MOTa/15 05`` (``pom1..5-sr0.dat`` + ``.xml``).
 
-.. literalinclude:: ../../examples/mot_g2map.py
+.. literalinclude:: ../../examples/motg2.py
    :language: python
    :start-at: import glob
 
