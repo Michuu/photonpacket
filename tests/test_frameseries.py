@@ -160,3 +160,11 @@ def test_g2_region_map_equals_direct_g2():
     direct = pp.stat2d.g2(ref.getframeseries(fs), pp.circle(3, (30, 45)).getframeseries(fs))
     assert g2[30, 45] == pytest.approx(direct, rel=1e-9)
     assert g2[30, 45] > 3 * np.nanmedian(g2)          # the partner mode stands out
+
+
+def test_shift_rotates_frames_with_their_photons():
+    fs = pp.frameseries(np.array([[1, 1], [2, 2], [3, 3]], np.uint16), np.array([0, 1, 1, 3]), (5, 5), cut=False)
+    fs.shift(1)
+    assert fs.N.tolist() == [0, 2, 1] and fs[1].photons[:, 0].tolist() == [2, 3] and fs[2].photons[:, 0].tolist() == [1]
+    fs.shift(-1)
+    assert fs.N.tolist() == [1, 0, 2] and fs.photons[:, 0].tolist() == [1, 2, 3]

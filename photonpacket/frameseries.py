@@ -450,14 +450,19 @@ class frameseries:
 
     def shift(self, n):
         """
-        Shift frames
+        Rotate the frames cyclically (in place): frame ``n`` becomes frame 0.
+
+        Useful to pair frame ``i`` of one series with frame ``i + n`` of another
+        (e.g. as an uncorrelated control).
 
         Parameters
-        ---------
-        n :
+        ----------
+        n : int
+            number of frames to rotate by (negative: the other way)
         """
+        n = n % self.Nframes if self.Nframes else 0
         self.photons = np.r_[self.photons[self.idxs[n]:], self.photons[:self.idxs[n]]]
-        self.N = np.roll(self.N, n)
+        self.N = np.roll(self.N, -n)
         self.idxs = np.r_[0, np.cumsum(self.N)]
 
     def transform(self, transform):

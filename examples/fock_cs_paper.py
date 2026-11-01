@@ -24,27 +24,16 @@ import numpy as np
 
 import photonpacket as pp
 from _style import setup, save, need, DATA, BLUE, ORANGE, INK, INK2, MUTED
+from _fock import frames, low_rate
 
 setup()
 root = need(os.path.join(DATA, 'CPH', 'spcm'))
 
 
-def frames(folder, prefix, length_us):
-    """Shutter-gated frames after each write trigger, tag times in 100 ns units."""
-    read = lambda name: pp.io.read(os.path.join(root, folder, '%s_%s.h5' % (prefix, name)),
-                                   edge=('rise', 'fall'))
-    photons, events = pp.io.sync_pps(read('mitochondria'), read('dragons'), pps=(3, 'rise'))
-    start, stop = pp.timecorr.on_periods(events[0, 'rise'].absolute(), events[0, 'fall'].absolute())
-    trig = events[1, 'rise'].absolute()
-    trig = trig[pp.timecorr.inside(trig, start, stop)]
-    fr = pp.timetags.from_windows(photons[0, 'rise'].absolute(), trig, trig + length_us * 1000, tick=1e-9)
-    return pp.timetags(fr.photons // 100, fr.idxs, shape=length_us * 10, tick=1e-7)
-
-
 experiments = {
-    'high rate': dict(fs=frames('04', 'high-probability-write', 2000), write=(7000, 9000), read=(9000, 11000)),
-    'low rate': dict(fs=pp.fsconcat([frames('05', p, 2000) for p in ('cauchy5b', 'cauchy5c', 'cauchy5d')]),
-                     write=(5197, 5790), read=(5849, 6460)),
+    'high rate': dict(fs=frames(root, '04', 'high-probability-write', 2000), write=(7000, 9000),
+                      read=(9000, 11000)),
+    'low rate': dict(fs=low_rate(root), write=(5197, 5790), read=(5849, 6460)),
 }
 for name, e in experiments.items():
     w, r = pp.line(*e['write']).getframeseries(e['fs']), pp.line(*e['read']).getframeseries(e['fs'])
