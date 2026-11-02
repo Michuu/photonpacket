@@ -10,6 +10,7 @@ from .hist2d import hist2d
 from .bincountnd import bincountnd
 from .timecorr import g2_delay, g3_delay, coinc_window, intensity_psd, trace
 from .io import read
+from .correlate import correlate, Correlation
 from .coinc import coincn, bincoincn, sumdiff_hist, count_coincn, g2map, g2_region_map
 
 __version__ = '0.3.0.dev0'

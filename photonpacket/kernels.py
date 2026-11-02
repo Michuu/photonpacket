@@ -41,7 +41,7 @@ MODE_COUNT, MODE_FILL, MODE_BIN = 0, 1, 2
 COLLECT_LIMIT = 4 * 1024 ** 3
 
 __all__ = ['REL_NONE', 'REL_DIFF', 'REL_LESS', 'coinc_frames', 'make_rel',
-           'scan_blocks', 'scan_index_words', 'gather_blocks', 'corr_hist_sorted', 'corr3_hist_sorted',
+           'scan_blocks', 'scan_index_words', 'gather_blocks', 'corr_frames',
            'unwrap_counter']
 
 
@@ -244,35 +244,173 @@ def coinc_frames(photons, idxs, rel=None, mode='bin', W=None, col=None,
 
 
 # --------------------------------------------------------------------------
-# 1-D time-tag correlation
+# --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# windowed correlation histograms (frames and continuous streams)
 # --------------------------------------------------------------------------
 
 @njit(cache=True, nogil=True)
-def corr_hist_sorted(t1, t2, binwidth, nbins, hist, same):
-    """Histogram of time differences ``t2 - t1`` for two *sorted* tag arrays.
+def _corr_frames(phs, idxs, rel, W, col, lo2, bs, hshape, sortcol, wlo2, whi2, hist, nmin):
+    n = len(phs)
+    nd = W.shape[0]
+    nf = idxs[0].shape[0] - 1
+    st = np.empty(n, np.int64)
+    cnt = np.empty(n, np.int64)
+    rlo = np.zeros(n, np.int64)          # candidate rows [rlo, rhi) per slot (frame-relative)
+    rhi = np.zeros(n, np.int64)
+    plo = np.zeros(n, np.int64)
+    phi = np.zeros(n, np.int64)
+    rows = np.empty(n, np.int64)
+    total = 0
+    for f in range(nf):
+        skip = False
+        for k in range(n):
+            st[k] = idxs[k][f]
+            cnt[k] = idxs[k][f + 1] - idxs[k][f]
+            if cnt[k] < nmin:
+                skip = True
+        if skip:
+            continue
+        for k in range(n):
+            plo[k] = 0
+            phi[k] = 0
+        for i in range(cnt[0]):
+            rows[0] = i
+            if sortcol >= 0:
+                x0 = np.int64(phs[0][st[0] + i, sortcol])
+                for k in range(1, n):
+                    while plo[k] < cnt[k] and 2 * (np.int64(phs[k][st[k] + plo[k], sortcol]) - x0) < wlo2[k]:
+                        plo[k] += 1
+                    if phi[k] < plo[k]:
+                        phi[k] = plo[k]
+                    while phi[k] < cnt[k] and 2 * (np.int64(phs[k][st[k] + phi[k], sortcol]) - x0) < whi2[k]:
+                        phi[k] += 1
+                    rlo[k] = plo[k]
+                    rhi[k] = phi[k]
+            else:
+                for k in range(1, n):
+                    rlo[k] = 0
+                    rhi[k] = cnt[k]
+            if n == 1:
+                continue
+            if n == 2 and nd == 1:
+                # one-axis pairs (every g2(tau)): constants hoisted out of the hot loop
+                diff = rel[0, 1] == REL_DIFF
+                less = rel[0, 1] == REL_LESS
+                w0, w1, c0, l2, b2, hs = W[0, 0], W[0, 1], col[0], lo2[0], 2 * bs[0], hshape[0]
+                v0 = w0 * np.int64(phs[0][st[0] + i, c0])
+                ph1 = phs[1]
+                s1 = st[1]
+                for r1 in range(rlo[1], rhi[1]):
+                    if (diff and r1 == i) or (less and r1 <= i):
+                        continue
+                    num = 2 * (v0 + w1 * np.int64(ph1[s1 + r1, c0])) - l2
+                    if num >= 0:
+                        b = num // b2
+                        if b < hs:
+                            hist[b] += 1
+                            total += 1
+                continue
+            if n == 2:
+                # pairs: a direct loop (no tuple bookkeeping)
+                diff = rel[0, 1] == REL_DIFF
+                less = rel[0, 1] == REL_LESS
+                for r1 in range(rlo[1], rhi[1]):
+                    if (diff and r1 == i) or (less and r1 <= i):
+                        continue
+                    flat = 0
+                    inside = True
+                    for j in range(nd):
+                        v = W[j, 0] * np.int64(phs[0][st[0] + i, col[j]]) + \
+                            W[j, 1] * np.int64(phs[1][st[1] + r1, col[j]])
+                        num = 2 * v - lo2[j]
+                        if num < 0:
+                            inside = False
+                            break
+                        b = num // (2 * bs[j])
+                        if b >= hshape[j]:
+                            inside = False
+                            break
+                        flat = flat * hshape[j] + b
+                    if inside:
+                        hist[flat] += 1
+                        total += 1
+                continue
+            # depth-first enumeration of slots 1..n-1 within their candidate ranges
+            level = 1
+            rows[1] = rlo[1] - 1
+            while level >= 1:
+                rows[level] += 1
+                if rows[level] >= rhi[level]:
+                    level -= 1
+                    continue
+                ok = True
+                for a in range(level):
+                    r = rel[a, level]
+                    if r == REL_DIFF:
+                        if rows[a] == rows[level]:
+                            ok = False
+                            break
+                    elif r == REL_LESS:
+                        if rows[a] >= rows[level]:
+                            ok = False
+                            break
+                if not ok:
+                    continue
+                if level < n - 1:
+                    level += 1
+                    rows[level] = rlo[level] - 1
+                    continue
+                flat = 0
+                inside = True
+                for j in range(nd):
+                    v = np.int64(0)
+                    for k in range(n):
+                        if W[j, k] != 0:
+                            v += W[j, k] * np.int64(phs[k][st[k] + rows[k], col[j]])
+                    num = 2 * v - lo2[j]
+                    if num < 0:
+                        inside = False
+                        break
+                    b = num // (2 * bs[j])
+                    if b >= hshape[j]:
+                        inside = False
+                        break
+                    flat = flat * hshape[j] + b
+                if inside:
+                    hist[flat] += 1
+                    total += 1
+    return total
 
-    ``hist`` has ``2*nbins+1`` bins centred on zero delay: bin ``nbins + k``
-    counts differences in ``[(k-1/2)*binwidth, (k+1/2)*binwidth)``.  With
-    ``same=True`` (auto-correlation) the zero-lag self pairs are skipped.
-    Two-pointer sweep, O(N1 + N2 + pairs inside the window).
+
+def corr_frames(photons, idxs, W, col, lo2, binsize, shape, rel=None, sortcol=-1, wlo2=None, whi2=None,
+                hist=None, nmin=1):
+    """Histogram of linear combinations of photon n-tuples that occur in the same frame.
+
+    The generic engine behind :func:`photonpacket.correlate`.  Slot 0 runs over all its
+    photons; with ``sortcol >= 0`` (photons sorted along that column within every frame)
+    slot ``k`` only visits photons with ``wlo2[k] <= 2 (x_k - x_0) < whi2[k]`` on that
+    column, found by monotone two-pointer sweeps - so a continuous stream (one huge frame)
+    costs O(N + tuples in the window) instead of O(N^n).
+
+    Output coordinate ``j`` is ``v_j = sum_k W[j,k] x_k[col[j]]``, binned as
+    ``(2 v_j - lo2[j]) // (2 binsize[j])`` into ``shape[j]`` bins (doubled integers make
+    half-integer bin edges exact).  Returns ``(hist, total)``.
     """
-    maxd = (np.int64(nbins) * binwidth) + binwidth // 2
-    lo = 0
-    n2 = t2.shape[0]
-    for i in range(t1.shape[0]):
-        a = np.int64(t1[i])
-        while lo < n2 and np.int64(t2[lo]) < a - maxd:
-            lo += 1
-        j = lo
-        while j < n2 and np.int64(t2[j]) <= a + maxd:
-            if not (same and j == i):
-                d = np.int64(t2[j]) - a
-                # floor division gives a symmetric binning around zero
-                k = (2 * d + binwidth) // (2 * binwidth)
-                if -nbins <= k <= nbins:
-                    hist[k + nbins] += 1
-            j += 1
-    return hist
+    phs, ix = _prep(photons, idxs)
+    n = len(phs)
+    rel = np.zeros((n, n), np.int64) if rel is None else np.asarray(rel, np.int64)
+    W = np.ascontiguousarray(W, np.int64)
+    shape = tuple(int(s) for s in shape)
+    if hist is None:
+        hist = np.zeros(shape, np.int64)
+    wlo2 = np.zeros(n, np.int64) if wlo2 is None else np.asarray(wlo2, np.int64)
+    whi2 = np.zeros(n, np.int64) if whi2 is None else np.asarray(whi2, np.int64)
+    total = _corr_frames(phs, ix, rel, W, np.asarray(col, np.int64), np.asarray(lo2, np.int64),
+                         np.asarray(binsize, np.int64), np.array(shape, np.int64), int(sortcol),
+                         wlo2, whi2, hist.reshape(-1), max(int(nmin), 1))
+    return hist, total
 
 
 # --------------------------------------------------------------------------
@@ -372,39 +510,3 @@ def unwrap_counter(x, modulus):
         acc += d
         out[i] = acc
     return out
-
-
-@njit(cache=True, nogil=True)
-def corr3_hist_sorted(t1, t2, t3, binwidth, nbins, hist, s12, s13, s23):
-    """2-D histogram of ``(t2 - t1, t3 - t1)`` over all triples within the lag window.
-
-    The three arrays must be sorted.  ``hist`` has shape ``(2*nbins+1, 2*nbins+1)``
-    with zero delay in the centre (binning as :func:`corr_hist_sorted`).
-    ``s12``/``s13``/``s23`` flag arrays that are the *same* channel, so that
-    a photon is never paired with itself.
-    """
-    maxd = (np.int64(nbins) * binwidth) + binwidth // 2
-    lo2 = 0
-    lo3 = 0
-    n2 = t2.shape[0]
-    n3 = t3.shape[0]
-    for i in range(t1.shape[0]):
-        a = np.int64(t1[i])
-        while lo2 < n2 and np.int64(t2[lo2]) < a - maxd:
-            lo2 += 1
-        while lo3 < n3 and np.int64(t3[lo3]) < a - maxd:
-            lo3 += 1
-        j = lo2
-        while j < n2 and np.int64(t2[j]) <= a + maxd:
-            if not (s12 and j == i):
-                kj = (2 * (np.int64(t2[j]) - a) + binwidth) // (2 * binwidth)
-                if -nbins <= kj <= nbins:
-                    k = lo3
-                    while k < n3 and np.int64(t3[k]) <= a + maxd:
-                        if not ((s13 and k == i) or (s23 and k == j)):
-                            kk = (2 * (np.int64(t3[k]) - a) + binwidth) // (2 * binwidth)
-                            if -nbins <= kk <= nbins:
-                                hist[kj + nbins, kk + nbins] += 1
-                        k += 1
-            j += 1
-    return hist

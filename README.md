@@ -44,7 +44,8 @@ ch = pp.io.read('run07.ttg')                         # {1: timetags, 2: timetags
 a, b = pp.io.read('raw.zarr')                        # per-channel ps stamps (e.g. ID900) -> timetags
 t = pp.timetags.from_stamps(stamps_ps, tick=1e-12)   # your own sorted integer stamps
 
-tau, g2, counts = pp.g2_delay(t1, t2, tau_max=2e-6, binwidth=1e-9)   # cross g2(τ)
+r = pp.correlate(a, b, window=2000, binsize=10)                       # any g2: r.g2, r.lags, r.err
+tau, g2, counts = pp.g2_delay(t1, t2, tau_max=2e-6, binwidth=1e-9)   # cross g2(τ) in seconds
 tau, g3, _      = pp.g3_delay(t1, t2, t3, tau_max=50e-9, binwidth=1e-9) # third order
 coinc, acc, g2m = pp.g2map(write_tags, read_tags, binsize=8)          # frame-resolved g2 map
 s = pp.io.scan(folder, 'scan_wr'); s.values(ctrl_path)                 # measurement scans
@@ -95,7 +96,8 @@ simulation; set `PP_DATA` to the `Exp` folder of the data share. Figures are in 
 | `frameseries`, `timetags` | data model |
 | `kernels` | numba compute core: generic n-fold coincidence enumerator, delay histograms, file scanners |
 | `coinc`, `accum` | high-level coincidence API (`accum` keeps the historic names) |
-| `timecorr` | g2(τ), intensity PSD for time tags |
+| `correlate` | one engine for all correlation functions: g2(τ) of streams, g2(Δx, Δy) of frames, n-fold, three normalisations |
+| `timecorr` | g2(τ)/g3 front-ends in seconds, intensity PSD, gating helpers |
 | `io/` | `lv`, `ttg`, `stamps`, `raw` readers, `metadata`, LabVIEW json/xml sidecar parsers, `read()` with format detection |
 | `file` | legacy loader front-end (`pp.file.read`) |
 | `region`, `stat1d`, `stat2d`, `hist1d`, `hist2d` | regions of interest, statistics, histograms |

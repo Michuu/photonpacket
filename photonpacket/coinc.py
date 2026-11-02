@@ -110,13 +110,13 @@ def sumdiff_hist(*series, signs=None, mode='diff', dtype=np.uint32, nmin=1, nmax
 def g2map(a, b=None, binsize=1, col=0, mode='diff'):
     """Frame-resolved second-order correlation map ``g2(x_a, x_b)``.
 
-    Counts coincidences of one photon of ``a`` at coordinate ``x_a`` (column
-    ``col``) with one photon of ``b`` at ``x_b`` *in the same frame*, and
-    divides by the accidental level expected for uncorrelated photons,
-    ``h_a(x_a) h_b(x_b) / Nframes`` (``h`` = photons per bin summed over frames).
+    Counts coincidences of one photon of ``a`` at coordinate ``x_a`` (column ``col``) with
+    one photon of ``b`` at ``x_b`` *in the same frame*, and divides by the accidental level
+    for uncorrelated photons, ``h_a(x_a) h_b(x_b) / Nframes``.  This is
+    ``correlate(a, b, cols=(col,), combine='abs', binsize=binsize)``.
 
-    The typical use is time-resolved photon pairs - e.g. write and read photons
-    of a quantum memory - where each frame is one experimental repetition::
+    The typical use is time-resolved photon pairs - e.g. write and read photons of a quantum
+    memory - where each frame is one experimental repetition::
 
         coinc, acc, g2 = pp.coinc.g2map(write_tags, read_tags, binsize=8)
 
@@ -125,35 +125,20 @@ def g2map(a, b=None, binsize=1, col=0, mode='diff'):
     a, b : frameseries / timetags
         ``b=None`` correlates ``a`` with itself (distinct photons only)
     binsize : int
-        coordinate bin size (time tags are usually binned coarser than the clock tick)
+        coordinate bin size
     col : int
         photon column to correlate (0 = time for tags, x for camera frames)
+    mode : {'diff', 'less'}
+        for ``b=None``: all ordered pairs, or each pair once
 
     Returns
     -------
-    coinc : ndarray (nbins_a, nbins_b)  measured coincidences
-    acc : ndarray                        accidental coincidences
-    g2 : ndarray                         ``coinc / acc`` (NaN where ``acc == 0``)
+    coinc, acc, g2 : ndarrays (nbins_a, nbins_b): coincidences, accidentals, ratio (NaN where acc == 0)
     """
-    same = b is None or b is a
-    b = a if same else b
-    na = -(-int(a.shape[col]) // binsize)
-    nb = -(-int(b.shape[col]) // binsize)
-    pa = (a.photons[:, col:col + 1].astype(np.int64) // binsize)
-    pb = pa if same else (b.photons[:, col:col + 1].astype(np.int64) // binsize)
-    hist = np.zeros((na, nb), np.int64)
-    K.coinc_frames([pa, pb], [a.idxs, b.idxs], rel=K.make_rel(2, [0, 0] if same else [0, 1], mode),
-                   W=np.array([[1, 0], [0, 1]]), col=np.array([0, 0]), hist=hist)
-    ha = np.bincount(pa[:, 0], minlength=na)[:na].astype(float)
-    hb = ha if same else np.bincount(pb[:, 0], minlength=nb)[:nb].astype(float)
-    acc = np.outer(ha, hb) / a.Nframes
-    # for uncorrelated (Poissonian) photons <n_u n_v> = <n_u><n_v> and, for distinct photons of
-    # one series, <n_u (n_u - 1)> = <n_u>^2 - so the same formula holds on the diagonal
-    if same and mode == 'less':
-        acc /= 2                         # each unordered pair is counted once
-    with np.errstate(divide='ignore', invalid='ignore'):
-        g2 = np.where(acc > 0, hist / acc, np.nan)
-    return hist, acc, g2
+    from .correlate import correlate
+    b = a if b is None else b
+    r = correlate(a, b, cols=(col,), combine='abs', binsize=binsize, distinct=mode, normalize='frames')
+    return r.counts, r.accidentals, r.g2
 
 
 def _disc(radius):

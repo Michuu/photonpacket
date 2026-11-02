@@ -47,6 +47,9 @@ Time helpers: ``absolute()`` (ticks), ``seconds()``, ``rate()``, ``duration``,
 Delay histograms and g2(τ)
 --------------------------
 
+These are front-ends of :func:`photonpacket.correlate` in physical units; see
+:doc:`correlations` for the general function (other coordinates, orders, normalisations).
+
 .. code-block:: python
 
    t1 = stamps

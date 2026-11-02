@@ -40,6 +40,7 @@ result is cached on disk.
    concepts
    camera
    coincidences
+   correlations
    timetags
    formats
    examples

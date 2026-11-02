@@ -99,23 +99,19 @@ def test_frame_filters(rng):
     assert K.coinc_frames([s[0]], [s[1]], mode='count', nmin=3, nmax=4) == int(n[(n >= 3) & (n <= 4)].sum())
 
 
-def test_corr_hist_sorted(rng):
-    t1 = np.sort(rng.integers(0, 10000, 300)).astype(np.uint64)
-    t2 = np.sort(rng.integers(0, 10000, 300)).astype(np.uint64)
+def test_corr_frames_window_pruning_equals_bruteforce(rng):
+    # one long sorted stream: the two-pointer window must give exactly the brute-force histogram
+    t1 = np.sort(rng.integers(0, 10000, 300)).astype(np.int64)
+    t2 = np.sort(rng.integers(0, 10000, 300)).astype(np.int64)
     bw, nb = 10, 20
-    h = K.corr_hist_sorted(t1, t2, bw, nb, np.zeros(2 * nb + 1, np.int64), False)
-    d = (t2[None, :].astype(np.int64) - t1[:, None].astype(np.int64)).ravel()
+    lo2 = -(2 * nb * bw + bw)
+    args = ([t1[:, None], t2[:, None]], [np.array([0, 300])] * 2, np.array([[-1, 1]]), [0], [lo2], [bw], (2 * nb + 1,))
+    pruned, _ = K.corr_frames(*args, sortcol=0, wlo2=[0, lo2], whi2=[0, lo2 + 2 * (2 * nb + 1) * bw])
+    brute, _ = K.corr_frames(*args)
+    d = (t2[None, :] - t1[:, None]).ravel()
     k = np.floor((d + bw / 2) / bw).astype(int)
     ref = np.bincount(k[np.abs(k) <= nb] + nb, minlength=2 * nb + 1)
-    assert (h == ref).all()
-    # autocorrelation excludes self pairs
-    bw = 11   # odd width: no ties on bin edges, so the histogram is exactly symmetric
-    ha = K.corr_hist_sorted(t1, t1, bw, nb, np.zeros(2 * nb + 1, np.int64), True)
-    assert (ha == ha[::-1]).all()
-    d = (t1[None, :].astype(np.int64) - t1[:, None].astype(np.int64))
-    d = d[~np.eye(len(t1), dtype=bool)]
-    k = np.floor((d + bw / 2) / bw).astype(int)
-    assert (ha == np.bincount(k[np.abs(k) <= nb] + nb, minlength=2 * nb + 1)).all()
+    assert (pruned == ref).all() and (brute == ref).all()
 
 
 def test_unwrap_counter():

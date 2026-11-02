@@ -20,7 +20,6 @@ One object holds one detection channel; multi-channel recordings are a
 """
 import numpy as np
 from .frameseries import frameseries
-from . import kernels as K
 
 __all__ = ['timetags']
 
@@ -185,18 +184,15 @@ class timetags(frameseries):
         lags : ndarray (in ticks, bin centres)
         counts : ndarray
         """
+        from .correlate import correlate
         same = other is None or other is self
         o = self if same else other
-        a, b = np.sort(self.absolute()), np.sort(o.absolute())
-        hist = np.zeros(2 * maxlag + 1, np.int64)
-        K.corr_hist_sorted(a, b, int(binwidth), int(maxlag), hist, same)
-        lags = np.arange(-maxlag, maxlag + 1) * binwidth
-        if not normalize:
-            return lags, hist
-        T = min(self.duration, o.duration)
-        n1, n2 = len(a), len(b)
-        expected = n1 * (n2 - (1 if same else 0)) * binwidth / T
-        return lags, hist / expected
+        a = self.reframe(None)
+        b = a if same else o.reframe(None)
+        r = correlate(a, b, window=int(maxlag) * int(binwidth), binsize=int(binwidth),
+                      normalize='flat' if normalize else None,
+                      duration=min(self.duration, o.duration) if normalize else None)
+        return r.lags[0], (r.g2 if normalize else r.counts)
 
     def autocorr(self, binwidth=1, maxlag=100, normalize=False):
         """Auto-correlation; see :meth:`crosscorr`."""
