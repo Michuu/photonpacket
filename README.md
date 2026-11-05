@@ -4,6 +4,8 @@ Analysis of photon data from the lab: **camera frames** (single-photon
 sensitive cameras, `d = 2`) and **time tags** (TTG, ID Quantique ID900,
 `d = 1`), photon-number statistics, and **n-fold coincidences** between them.
 
+Documentation: **<https://docs.qodl.eu/photonpacket/>**
+
 Everything is built on one data model, the `frameseries`:
 
 ```
@@ -105,6 +107,10 @@ simulation; set `PP_DATA` to the `Exp` folder of the data share. Figures are in 
 | `frameutils/` | compatibility wrappers with the old Cython function names |
 
 ## Documentation
+
+Online: **<https://docs.qodl.eu/photonpacket/>** (rebuilt automatically on every push to `master`).
+
+To build locally:
 
     uv run --extra docs make -C doc html      # output in doc/build/html
     # without uv: pip install -e .[docs] && make -C doc html
