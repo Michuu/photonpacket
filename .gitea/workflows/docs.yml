@@ -1,0 +1,33 @@
+name: Build and deploy documentation
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: builtin:checkout
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Build documentation
+        run: uv run --extra docs --extra h5 --extra zarr make -C doc html
+
+      - name: Publish documentation
+        if: github.event_name != 'pull_request'
+        uses: self:QOT/docs-deploy@main
+        with:
+          source: doc/build/html
+          project: photonpacket
+          name: photonpacket
+          description: Photon-counting and time-tag correlation analysis
+          tags: '["Python", "Numba", "Photon counting", "Correlations", "Analysis"]'
+          ssh-key: ${{ secrets.DOCS_DEPLOY_KEY }}
+          known-hosts: ${{ vars.DOCS_KNOWN_HOSTS }}
