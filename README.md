@@ -126,3 +126,7 @@ Build with the project environment: the API pages import `photonpacket`, so its 
 * Behaviour changes: reading `Nframes=n` returns exactly `n` frames (was `n+1`);
   coincidence histograms ignore out-of-range entries instead of writing out of bounds;
   the TTG frame counter is unwrapped modulo 2¹⁶ (the prototype used 2¹⁶−1).
+
+## License
+
+MIT License, © 2017–2026 Quantum Optical Technologies, University of Warsaw. See [LICENSE](LICENSE).

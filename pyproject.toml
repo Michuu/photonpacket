@@ -4,6 +4,8 @@ dynamic = ["version"]
 description = "Analysis of photon data: camera frames and time tags, n-fold coincidences and photon statistics."
 authors = [{ name = "Michał Parniak", email = "michal@parniak.pl" }]
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.25",
